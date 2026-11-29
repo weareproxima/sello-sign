@@ -12,10 +12,8 @@ import {
 	CheckIcon,
 	ChevronsUpDownIcon,
 	CircleHelpIcon,
-	ExternalLinkIcon,
 	FileSignatureIcon,
 	HistoryIcon,
-	KeyboardIcon,
 	KeyRoundIcon,
 	LayoutDashboardIcon,
 	LogOutIcon,
@@ -225,69 +223,47 @@ function WorkspaceSwitcher({
 }
 
 /**
- * «Ayuda», above the account: one more row of the column, which opens its
- * menu above it with what helps today: the API's specification, for
- * whoever integrates, and the list of shortcuts. The same row as the one of
- * Sello's chat and web (`../sello/DESIGN.md`, «El menú de ayuda»).
+ * «Documentación» and «Ayuda», above the account: two more rows of the
+ * column, the same as the ones of Sello's chat and web
+ * (`../sello/DESIGN.md`, «Documentación y Ayuda»).
  */
-function HelpMenu({
+function HelpRows({
 	apiUrl,
-	onShortcuts,
 	onNavigate,
 }: {
 	apiUrl: string
-	onShortcuts: () => void
 	onNavigate?: () => void
 }) {
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				render={
-					<button
-						type="button"
-						className={cn(ROW, 'w-full text-left aria-expanded:bg-fill')}
-					/>
-				}
-			>
-				<CircleHelpIcon />
-				<span className="truncate">Ayuda</span>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent side="top" className="min-w-60">
-				{/* TODO(ayuda): «Preguntar a Sello AI», first: an assistant that
-				    floats over the page and hands the conversation to a person
-				    when it doesn't solve the problem. Waits for Sello AI. */}
-				{/* TODO(ayuda): «Centro de ayuda» and the API's reference as a
-				    page (Scalar, as Sello's platform serves at `/docs`), once
-				    there are; until then, its specification as it is. */}
-				<DropdownMenuItem
-					render={
-						<a
-							href={`${apiUrl}/openapi.yaml`}
-							target="_blank"
-							rel="noreferrer"
-						/>
-					}
+		<ul className="flex flex-col gap-0.5">
+			<li>
+				{/* TODO(docs): Sello Sign's documentation —its guides and the
+				    API's reference as a page (Scalar, as Sello's platform serves
+				    at `/docs`)—, once there is; until then, the API's
+				    specification as it is, in another tab. */}
+				<a
+					href={`${apiUrl}/openapi.yaml`}
+					target="_blank"
+					rel="noreferrer"
+					className={ROW}
 					onClick={onNavigate}
 				>
 					<BookOpenIcon />
-					Especificación del API
-					{/* It opens in another tab: it's the API's file. */}
-					<ExternalLinkIcon className="ml-auto" />
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					onClick={() => {
-						onNavigate?.()
-						onShortcuts()
-					}}
-				>
-					<KeyboardIcon />
-					Atajos de teclado
-				</DropdownMenuItem>
-				{/* TODO(ayuda): «Contactar a soporte», last, once there's a
-				    support address (in the cloud; an installation of its own
-				    may have none). */}
-			</DropdownMenuContent>
-		</DropdownMenu>
+					<span className="truncate">Documentación</span>
+				</a>
+			</li>
+			<li>
+				{/* TODO(ayuda): it opens the help: an assistant that floats over
+				    the page, with Sello AI's engine, and that hands the
+				    conversation to a person —the help center, the contact with
+				    support, in the cloud— when it doesn't solve the problem. It
+				    does nothing yet. */}
+				<button type="button" className={cn(ROW, 'w-full text-left')}>
+					<CircleHelpIcon />
+					<span className="truncate">Ayuda</span>
+				</button>
+			</li>
+		</ul>
 	)
 }
 
@@ -402,8 +378,6 @@ export function AppShell({
 	children: React.ReactNode
 }) {
 	const [open, setOpen] = React.useState(false)
-	// The list of shortcuts: ⌘/ or `?`, and «Atajos de teclado» of «Ayuda».
-	const [helping, setHelping] = React.useState(false)
 	const pages = [
 		...MAIN,
 		...(canManage ? SPACE : SPACE.filter((e) => !MANAGERS_ONLY.includes(e.to))),
@@ -423,12 +397,9 @@ export function AppShell({
 					onNavigate={onNavigate}
 				/>
 			</div>
-			<div className="flex flex-col gap-0.5">
-				<HelpMenu
-					apiUrl={apiUrl}
-					onShortcuts={() => setHelping(true)}
-					onNavigate={onNavigate}
-				/>
+			{/* 8 px from the account: the rows of a list, and the account apart. */}
+			<div className="flex flex-col gap-2">
+				<HelpRows apiUrl={apiUrl} onNavigate={onNavigate} />
 				<AccountMenu
 					name={user.name}
 					email={user.email}
@@ -474,8 +445,6 @@ export function AppShell({
 				pages={pages}
 				canManage={canManage}
 				workspaces={workspaces}
-				helping={helping}
-				onHelpingChange={setHelping}
 			/>
 		</div>
 	)
