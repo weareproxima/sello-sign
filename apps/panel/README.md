@@ -35,10 +35,12 @@ El API (`apps/api`) tiene que tener `PANEL_URL` igual a `BETTER_AUTH_URL` y
 
 Todo lo que el panel envía (el restablecimiento de la contraseña, el enlace
 para cambiar el correo y el aviso al correo anterior, las invitaciones y
-«Hablar con ventas») sale por `src/lib/email.ts`: Resend con
-`RESEND_API_KEY`, desde `EMAIL_FROM` (en la nube, una dirección de
-`@sign.sello.tax`, ya verificada en Resend). Sin la clave, el correo se
-escribe en la consola del servidor, con su enlace. La plantilla de los
+«Hablar con ventas») sale por `src/lib/email.ts`: por SMTP con `SMTP_URL`
+(`src/lib/smtp.ts`, sobre `node:tls`, que Workers tiene con `nodejs_compat`;
+en la nube, Recado como `no-reply@sign.sello.tax`, el secreto se pone con
+`bunx wrangler secret put SMTP_URL`), si no por Resend con `RESEND_API_KEY`,
+desde `EMAIL_FROM` (`Sello Sign <no-reply@sign.sello.tax>`). Sin ninguna, el
+correo se escribe en la consola del servidor, con su enlace. La plantilla de los
 correos de la cuenta está en `src/lib/account-email.ts`.
 
 ## Comprobaciones

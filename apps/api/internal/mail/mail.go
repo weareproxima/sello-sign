@@ -1,7 +1,8 @@
-// Package mail sends the API's e-mail: through Resend's HTTP API when
-// RESEND_API_KEY is set, and otherwise to the log, like the panel's
-// src/lib/email.ts (the same variables, RESEND_API_KEY and EMAIL_FROM). No
-// tracking: plain text and simple HTML, nothing else.
+// Package mail sends the API's e-mail: through an SMTP server when SMTP_URL
+// is set (smtp.go; in the cloud, Recado), else through Resend's HTTP API
+// when RESEND_API_KEY is, and otherwise to the log, like the panel's
+// src/lib/email.ts (the same variables, SMTP_URL, RESEND_API_KEY and
+// EMAIL_FROM). No tracking: plain text and simple HTML, nothing else.
 package mail
 
 import (
@@ -24,7 +25,8 @@ type Message struct {
 	Text    string
 	HTML    string
 	// IdempotencyKey, if set, makes Resend send it once however many
-	// times it's asked again with the same key and body, for 24 hours.
+	// times it's asked again with the same key and body, for 24 hours; by
+	// SMTP it's the Message-ID of every attempt.
 	IdempotencyKey string
 }
 
@@ -135,11 +137,11 @@ func (r *Resend) wait(ctx context.Context) error {
 }
 
 // Log writes each message to the log instead of sending it: an install
-// without RESEND_API_KEY. It always takes it.
+// without SMTP_URL or RESEND_API_KEY. It always takes it.
 type Log struct{}
 
 // Send logs m.
 func (Log) Send(ctx context.Context, m Message) error {
-	slog.InfoContext(ctx, "e-mail not sent: RESEND_API_KEY is unset", "to", m.To, "subject", m.Subject, "text", m.Text)
+	slog.InfoContext(ctx, "e-mail not sent: neither SMTP_URL nor RESEND_API_KEY is set", "to", m.To, "subject", m.Subject, "text", m.Text)
 	return nil
 }

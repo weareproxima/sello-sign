@@ -49,7 +49,7 @@ func newFake(t *testing.T, answers ...answer) (*fakeResend, *Resend) {
 	f := &fakeResend{answers: answers}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	r := NewResend("re_test_key", "Sello Sign <noreply@sign.sello.tax>")
+	r := NewResend("re_test_key", "Sello Sign <no-reply@sign.sello.tax>")
 	r.Endpoint, r.Interval = srv.URL+"/emails", 0
 	return f, r
 }
@@ -77,7 +77,7 @@ func TestResendSends(t *testing.T) {
 		}
 	}
 	to, _ := body["to"].([]any)
-	if body["from"] != "Sello Sign <noreply@sign.sello.tax>" || len(to) != 1 || to[0] != "ana@example.com" ||
+	if body["from"] != "Sello Sign <no-reply@sign.sello.tax>" || len(to) != 1 || to[0] != "ana@example.com" ||
 		body["subject"] != "Asunto" || body["text"] != "Texto.\n" || body["html"] != "<p>Texto.</p>\n" || len(body) != 5 {
 		t.Fatalf("body %v", body)
 	}

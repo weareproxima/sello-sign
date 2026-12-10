@@ -33,7 +33,12 @@ function post(body: unknown, origin = SITE, ip = '203.0.113.1') {
 
 const deps = (over: Partial<Parameters<typeof handleInquiry>[1]> = {}) => ({
 	siteOrigin: SITE,
-	email: { resendKey: null, sales: 'sales@x', from: 'Sign <no@x>' },
+	email: {
+		smtpUrl: null,
+		resendKey: null,
+		sales: 'sales@x',
+		from: 'Sign <no@x>',
+	},
 	sender: async () => null,
 	newId: () => 'id-1',
 	limiter: new InquiryLimiter(),
@@ -135,7 +140,12 @@ describe('handleInquiry', () => {
 		const res = await handleInquiry(
 			post(valid),
 			deps({
-				email: { resendKey: 're_x', sales: 'sales@x', from: 'Sign <no@x>' },
+				email: {
+					smtpUrl: null,
+					resendKey: 're_x',
+					sales: 'sales@x',
+					from: 'Sign <no@x>',
+				},
 				sender: async () => ({ id: 'u1', name: 'Ana', email: 'ana@x' }),
 				fetcher: fetcher as unknown as typeof fetch,
 			})
@@ -165,7 +175,7 @@ describe('handleInquiry', () => {
 		const res = await handleInquiry(
 			post(valid),
 			deps({
-				email: { resendKey: 're_x', sales: 's@x', from: 'f@x' },
+				email: { smtpUrl: null, resendKey: 're_x', sales: 's@x', from: 'f@x' },
 				fetcher: (async () =>
 					new Response('no', { status: 422 })) as unknown as typeof fetch,
 			})

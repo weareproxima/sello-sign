@@ -30,8 +30,10 @@
 
 	// What isn't secret. The secrets, with `bunx wrangler secret put <NAME>`
 	// from apps/panel, never here: DATABASE_URL (Neon's pooled string),
-	// BETTER_AUTH_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and
-	// RESEND_API_KEY (without it the panel's e-mails go to the logs). For
+	// BETTER_AUTH_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and SMTP_URL
+	// (Recado's submission as no-reply@sign.sello.tax,
+	// smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465;
+	// without it, nor RESEND_API_KEY, the panel's e-mails go to the logs). For
 	// `wrangler dev`, .dev.vars overrides these (.dev.vars.example).
 	"vars": {
 		// The panel's own origin, with https:// and without a trailing slash:
@@ -51,9 +53,9 @@
 		// Sello's site: the only origin with CORS on /sales-inquiry, where its
 		// «Hablar con ventas» dialog posts (src/lib/sales-inquiry.ts).
 		"PUBLIC_SITE_URL": "https://sello.tax",
-		// Where that dialog's inquiries go, and who sends them (a sender of a
-		// domain verified in Resend).
+		// Where that dialog's inquiries go, and who sends them (an address of
+		// SMTP_URL's Recado account).
 		"SALES_EMAIL": "sales@sign.sello.tax",
-		"EMAIL_FROM": "Sello Sign <noreply@sign.sello.tax>",
+		"EMAIL_FROM": "Sello Sign <no-reply@sign.sello.tax>",
 	},
 }

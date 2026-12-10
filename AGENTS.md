@@ -81,16 +81,17 @@ en Go) y las de better-auth, del panel, en el esquema `auth`.
   ofrecen; por defecto `SV,DO,CR,PA,GT`, los que ya se probaron), `CLOUD`
   (`true` en `sign.sello.tax`), `SIGN_RATE_LIMIT_PER_MINUTE` y
   `SIGN_LOG_RETENTION_DAYS` (los límites de los espacios sin plan; vacías,
-  ninguno), `RESEND_API_KEY` y `EMAIL_FROM` (los avisos; sin la clave, van
-  al log) y, en la nube, `SIGN_PLATFORM_WORKSPACE_ID` (el
+  ninguno), `SMTP_URL`, `RESEND_API_KEY` y `EMAIL_FROM` (los avisos: por
+  SMTP con `SMTP_URL`, en la nube Recado; si no, por Resend con la clave; sin
+  ninguna, al log) y, en la nube, `SIGN_PLATFORM_WORKSPACE_ID` (el
   espacio de Sello), `BILLING_URL`, `BILLING_TOKEN` y `BILLING_PUSH_TOKEN`.
 - Panel: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `PANEL_URL`),
   `API_URL`, `CLOUD` y, para entrar con un proveedor OIDC externo (en la nube,
   el IdP de Sello), `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` y
   `OIDC_ONLY`; para el diálogo de ventas del sitio de Sello
   (`POST /sales-inquiry`), `PUBLIC_SITE_URL` (el único origen con CORS),
-  `RESEND_API_KEY` (sin ella, el correo va a la consola), `SALES_EMAIL` y
-  `EMAIL_FROM`.
+  `SMTP_URL` (el correo por SMTP; en la nube, Recado) o `RESEND_API_KEY`
+  (sin ninguna, el correo va a la consola), `SALES_EMAIL` y `EMAIL_FROM`.
 
 ## Reglas
 

@@ -8,7 +8,7 @@
 # DATABASE_URL, SIGN_SECRETS_KEY, PANEL_URL, SIGN_PLATFORM_WORKSPACE_ID,
 # BILLING_TOKEN and BILLING_PUSH_TOKEN (and, if not the defaults, API_URL,
 # BILLING_URL, SIGN_COUNTRIES and LOG_LEVEL; SIGN_SECRETS_KEY_PREVIOUS while
-# the key rotates; RESEND_API_KEY and EMAIL_FROM for the notices). A
+# the key rotates; SMTP_URL and EMAIL_FROM for the notices). A
 # required one that's missing stops the deploy before it touches a
 # container: what ran keeps running.
 #
@@ -69,11 +69,14 @@ services:
       BILLING_TOKEN: ${BILLING_TOKEN:?falta BILLING_TOKEN en el Environment de Dokploy}
       BILLING_PUSH_TOKEN: ${BILLING_PUSH_TOKEN:?falta BILLING_PUSH_TOKEN en el Environment de Dokploy}
       # The hourly notices to who administers each space (certificates
-      # about to expire, the plan's usage): Resend's key of the domain
-      # sign.sello.tax, and their sender. Without the key they're only
-      # written to the log.
+      # about to expire, the plan's usage): Recado's submission as
+      # no-reply@sign.sello.tax,
+      # smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465, and
+      # their sender. Without SMTP_URL (nor RESEND_API_KEY, which it goes
+      # before) they're only written to the log.
+      SMTP_URL: ${SMTP_URL:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: '${EMAIL_FROM:-Sello Sign <noreply@sign.sello.tax>}'
+      EMAIL_FROM: '${EMAIL_FROM:-Sello Sign <no-reply@sign.sello.tax>}'
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # No `ports`: Traefik reaches it through dokploy-network on 8080.
     networks:

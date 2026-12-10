@@ -22,6 +22,15 @@ export type OidcConfig = {
 	only: boolean
 }
 
+/** The panel's mail settings: `SMTP_URL`, `RESEND_API_KEY`, `SALES_EMAIL`
+ * and `EMAIL_FROM`. */
+export type EmailConfig = {
+	smtpUrl: string | null
+	resendKey: string | null
+	sales: string
+	from: string
+}
+
 export type PanelConfig = {
 	/** `BETTER_AUTH_URL`: the panel's own origin, the tokens' `iss`. */
 	panelUrl: string
@@ -35,9 +44,10 @@ export type PanelConfig = {
 	/** `PUBLIC_SITE_URL`'s origin: Sello's site, the only one with CORS on
 	 * `/sales-inquiry`. `https://sello.tax` unless set. */
 	siteOrigin: string
-	/** The sales dialog's mail: Resend's key (`null` → the console), where it
-	 * goes and who sends it. */
-	email: { resendKey: string | null; sales: string; from: string }
+	/** The panel's mail (`lib/email.ts`): the SMTP server, else Resend's key
+	 * (both `null` → the console), where the sales dialog's goes and who
+	 * sends it. */
+	email: EmailConfig
 }
 
 /** The origin of `value`, or `fallback` if it isn't a URL. */
@@ -81,9 +91,10 @@ export function readConfig(
 		oidc: readOidcConfig(env),
 		siteOrigin: originOf(env.PUBLIC_SITE_URL, 'https://sello.tax'),
 		email: {
+			smtpUrl: env.SMTP_URL?.trim() || null,
 			resendKey: env.RESEND_API_KEY?.trim() || null,
 			sales: env.SALES_EMAIL?.trim() || 'sales@sign.sello.tax',
-			from: env.EMAIL_FROM?.trim() || 'Sello Sign <noreply@sign.sello.tax>',
+			from: env.EMAIL_FROM?.trim() || 'Sello Sign <no-reply@sign.sello.tax>',
 		},
 	}
 }

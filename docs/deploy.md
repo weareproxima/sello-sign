@@ -39,21 +39,22 @@ llamada del panel al API responde `401`.
 
 ### API (Environment del servicio en Dokploy)
 
-| Variable                                                | Obligatoria          | Para qué                                                                                                                                                                                                                          |
-| ------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                          | sí                   | La cadena **directa** de Neon (sin `-pooler`), con `?sslmode=require`. El API tiene su propio pool y toma _advisory locks_ de sesión (las migraciones, el reporte de uso), que el modo de transacción de PgBouncer no conserva.   |
-| `SIGN_SECRETS_KEY`                                      | sí                   | 32 bytes en base64, `openssl rand -base64 32`: AES-256-GCM del material de los certificados. Se guarda también fuera del servidor (el gestor de contraseñas del equipo): **perderla es perder todos los certificados**.           |
-| `SIGN_SECRETS_KEY_PREVIOUS`                             | no                   | La clave anterior, solo mientras se rota.                                                                                                                                                                                         |
-| `PANEL_URL`                                             | sí                   | El origen del panel (arriba).                                                                                                                                                                                                     |
-| `API_URL`                                               | no                   | `https://api.sign.sello.tax` por defecto en el compose.                                                                                                                                                                           |
-| `SIGN_PLATFORM_WORKSPACE_ID`                            | sí (con `CLOUD`)     | El espacio de la plataforma de Sello (más abajo). El compose pone `CLOUD=true`.                                                                                                                                                   |
-| `BILLING_URL`                                           | no                   | `https://billing.sello.tax` por defecto.                                                                                                                                                                                          |
-| `BILLING_TOKEN`                                         | sí                   | Sign → cobro (activar un espacio, reportar el uso cada hora). Es el valor de `BILLING_SIGN_TOKEN` del cobro de Sello.                                                                                                             |
-| `BILLING_PUSH_TOKEN`                                    | sí                   | Cobro → Sign (`PUT /api/billing/organizations/{id}`). Es el valor de `SIGN_PUSH_TOKEN` del cobro. Distinto del anterior: el API no arranca si son iguales.                                                                        |
-| `SIGN_COUNTRIES`, `LOG_LEVEL`                           | no                   | Los países que se ofrecen (`SV,DO,CR,PA,GT`) y el nivel de los logs (`info`).                                                                                                                                                     |
-| `RESEND_API_KEY`                                        | no                   | La clave de Resend con la que salen los avisos del API (certificados por vencer, el uso del plan), la del dominio `sign.sello.tax`. Sin ella, los avisos solo se escriben en sus logs.                                            |
-| `EMAIL_FROM`                                            | no                   | Su remitente: `Sello Sign <noreply@sign.sello.tax>` por defecto en el compose, el mismo del panel.                                                                                                                                |
-| `SIGN_RATE_LIMIT_PER_MINUTE`, `SIGN_LOG_RETENTION_DAYS` | **nunca en la nube** | Los límites de un espacio sin plan en una instalación propia. En la nube, los de cada espacio los empuja el cobro, y el de la plataforma de Sello no tiene plan: con ellas, su firma quedaría limitada y su registro se borraría. |
+| Variable                                                | Obligatoria          | Para qué                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                          | sí                   | La cadena **directa** de Neon (sin `-pooler`), con `?sslmode=require`. El API tiene su propio pool y toma _advisory locks_ de sesión (las migraciones, el reporte de uso), que el modo de transacción de PgBouncer no conserva.                 |
+| `SIGN_SECRETS_KEY`                                      | sí                   | 32 bytes en base64, `openssl rand -base64 32`: AES-256-GCM del material de los certificados. Se guarda también fuera del servidor (el gestor de contraseñas del equipo): **perderla es perder todos los certificados**.                         |
+| `SIGN_SECRETS_KEY_PREVIOUS`                             | no                   | La clave anterior, solo mientras se rota.                                                                                                                                                                                                       |
+| `PANEL_URL`                                             | sí                   | El origen del panel (arriba).                                                                                                                                                                                                                   |
+| `API_URL`                                               | no                   | `https://api.sign.sello.tax` por defecto en el compose.                                                                                                                                                                                         |
+| `SIGN_PLATFORM_WORKSPACE_ID`                            | sí (con `CLOUD`)     | El espacio de la plataforma de Sello (más abajo). El compose pone `CLOUD=true`.                                                                                                                                                                 |
+| `BILLING_URL`                                           | no                   | `https://billing.sello.tax` por defecto.                                                                                                                                                                                                        |
+| `BILLING_TOKEN`                                         | sí                   | Sign → cobro (activar un espacio, reportar el uso cada hora). Es el valor de `BILLING_SIGN_TOKEN` del cobro de Sello.                                                                                                                           |
+| `BILLING_PUSH_TOKEN`                                    | sí                   | Cobro → Sign (`PUT /api/billing/organizations/{id}`). Es el valor de `SIGN_PUSH_TOKEN` del cobro. Distinto del anterior: el API no arranca si son iguales.                                                                                      |
+| `SIGN_COUNTRIES`, `LOG_LEVEL`                           | no                   | Los países que se ofrecen (`SV,DO,CR,PA,GT`) y el nivel de los logs (`info`).                                                                                                                                                                   |
+| `SMTP_URL`                                              | no                   | Por dónde salen los avisos del API (certificados por vencer, el uso del plan): Recado, como `no-reply@sign.sello.tax`, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella, los avisos solo se escriben en sus logs. |
+| `RESEND_API_KEY`                                        | no                   | Una clave de Resend, en lugar de `SMTP_URL` (que va antes). En la nube ya no se usa.                                                                                                                                                            |
+| `EMAIL_FROM`                                            | no                   | Su remitente: `Sello Sign <no-reply@sign.sello.tax>` por defecto en el compose, el mismo del panel.                                                                                                                                             |
+| `SIGN_RATE_LIMIT_PER_MINUTE`, `SIGN_LOG_RETENTION_DAYS` | **nunca en la nube** | Los límites de un espacio sin plan en una instalación propia. En la nube, los de cada espacio los empuja el cobro, y el de la plataforma de Sello no tiene plan: con ellas, su firma quedaría limitada y su registro se borraría.               |
 
 `REDIS_URL` (el Valkey del compose), `CLOUD=true`, `ADDR=0.0.0.0:8080` y
 `LOG_FORMAT=json` los fijan el compose y la imagen. `BILLING_TOKEN` y
@@ -64,16 +65,18 @@ se cambian a la vez en el cobro.
 
 **Los avisos** (desde el 2026-11-20; `docs/rebuild.md`, «Estado › API»): el
 API escribe cada hora a quien administra cada espacio por los certificados por
-vencer y el uso del plan. En la nube, `RESEND_API_KEY` es una clave de Resend
-que envía desde `sign.sello.tax` (verificado en Resend desde el 2026-11-20;
-sirve la del panel, o una propia con permiso de solo envío para ese dominio), y
-`EMAIL_FROM` se deja en el valor del compose,
-`Sello Sign <noreply@sign.sello.tax>`. Sin la clave el API arranca igual, lo
-avisa en sus logs y escribe ahí cada aviso, con su destinatario, en lugar de
-enviarlo: se da por enviado y no se repite. Se comprueba en los logs (la
-primera vuelta, un minuto después de arrancar): `notices` con `sent` y
-`pending` cuando hubo alguno, o `could not send a notice` con la respuesta de
-Resend.
+vencer y el uso del plan. En la nube salen por SMTP con Recado (desde el
+2026-12-10; antes, Resend): `sign.sello.tax` es un dominio de Recado
+(organización Proxima AI LLC) con la cuenta `no-reply@sign.sello.tax`, y
+`SMTP_URL` es `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`
+(la `@` del usuario, como `%40`); `EMAIL_FROM` se deja en el valor del
+compose, `Sello Sign <no-reply@sign.sello.tax>`: Recado solo deja enviar desde
+las direcciones de la cuenta. Sin `SMTP_URL` (ni `RESEND_API_KEY`) el API
+arranca igual, lo avisa en sus logs y escribe ahí cada aviso, con su
+destinatario, en lugar de enviarlo: se da por enviado y no se repite. Se
+comprueba en los logs (la primera vuelta, un minuto después de arrancar):
+`notices` con `sent` y `pending` cuando hubo alguno, o
+`could not send a notice` con el código del servidor.
 
 ### Panel (Worker)
 
@@ -83,22 +86,21 @@ En `vars` de `apps/panel/wrangler.jsonc`, versionados: `BETTER_AUTH_URL`,
 `OIDC_PROVIDER_NAME=Sello`, `PUBLIC_SITE_URL` (`https://sello.tax`: el único
 origen al que `POST /sales-inquiry` responde con CORS), `SALES_EMAIL`
 (`sales@sign.sello.tax`, adonde llegan las solicitudes del diálogo de ventas)
-y `EMAIL_FROM` (`Sello Sign <noreply@sign.sello.tax>`, de un dominio
-verificado en Resend: `sign.sello.tax` lo está desde el 2026-11-20, además de
-`sello.tax`). El reenvío de `sales@sign.sello.tax` está pendiente: espera a
-que el dueño elija el buzón de destino. Un `wrangler deploy` reemplaza las variables del
+y `EMAIL_FROM` (`Sello Sign <no-reply@sign.sello.tax>`, la cuenta de Recado
+de `SMTP_URL`). `sales@sign.sello.tax` es un grupo de Recado (desde el
+2026-12-10), con el MX de `sign.sello.tax` en `mx.recado.email`. Un `wrangler deploy` reemplaza las variables del
 panel de Cloudflare por estas.
 
 Secretos, con `bunx wrangler secret put <NOMBRE>` desde `apps/panel` (después
 de `bun run build:cloudflare`, que escribe la configuración que wrangler lee):
 
-| Secreto              | Para qué                                                                                                                                                                                           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | La cadena **con `-pooler`** de Neon, con `?sslmode=require` y sin `channel_binding` (el driver `pg` no lo usa). Cada petición abre su conexión y la cierra al terminar: PgBouncer la hace barata.  |
-| `BETTER_AUTH_SECRET` | `openssl rand -base64 32`: firma las cookies y cifra lo que better-auth guarda (las claves privadas del JWKS, en `auth.jwks`). Cambiarlo cierra todas las sesiones y deja inservibles esas claves. |
-| `OIDC_CLIENT_ID`     | El cliente del panel en el IdP de Sello (más abajo).                                                                                                                                               |
-| `OIDC_CLIENT_SECRET` | Su secreto.                                                                                                                                                                                        |
-| `RESEND_API_KEY`     | La clave de Resend con la que sale el correo del diálogo de ventas. Sin ella, la solicitud se escribe en los logs del Worker y nadie la recibe por correo.                                         |
+| Secreto              | Para qué                                                                                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | La cadena **con `-pooler`** de Neon, con `?sslmode=require` y sin `channel_binding` (el driver `pg` no lo usa). Cada petición abre su conexión y la cierra al terminar: PgBouncer la hace barata.                                                                                     |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32`: firma las cookies y cifra lo que better-auth guarda (las claves privadas del JWKS, en `auth.jwks`). Cambiarlo cierra todas las sesiones y deja inservibles esas claves.                                                                                    |
+| `OIDC_CLIENT_ID`     | El cliente del panel en el IdP de Sello (más abajo).                                                                                                                                                                                                                                  |
+| `OIDC_CLIENT_SECRET` | Su secreto.                                                                                                                                                                                                                                                                           |
+| `SMTP_URL`           | Por dónde sale todo el correo del panel (el diálogo de ventas, las invitaciones, el de la cuenta): Recado, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella (ni `RESEND_API_KEY`, que va después), se escribe en los logs del Worker y nadie lo recibe. |
 
 **Por qué `pg` por TCP y no Hyperdrive ni el driver de Neon.** Es el mismo
 driver en local, en Node, en la migración y en el Worker (allí, por
@@ -209,7 +211,7 @@ bunx wrangler secret put DATABASE_URL
 bunx wrangler secret put BETTER_AUTH_SECRET
 bunx wrangler secret put OIDC_CLIENT_ID       # del paso 4; antes, el panel no deja entrar
 bunx wrangler secret put OIDC_CLIENT_SECRET
-bunx wrangler secret put RESEND_API_KEY       # el correo del diálogo de ventas
+bunx wrangler secret put SMTP_URL             # el correo del panel, por Recado
 bun run deploy                                # build:cloudflare y wrangler deploy
 ```
 
@@ -274,7 +276,7 @@ todavía no está ahí) ni después (describiría un API que ya no responde).
       a «Su cuenta › Sello Sign › Plan y facturación» de su organización
       (`<OIDC_ISSUER>/u/0/sign/plan?organization=<id>`).
 - [ ] **El diálogo de ventas** (`POST /sales-inquiry`): `PUBLIC_SITE_URL`,
-      `SALES_EMAIL` y `EMAIL_FROM` en `vars` y `RESEND_API_KEY` como secreto
+      `SALES_EMAIL` y `EMAIL_FROM` en `vars` y `SMTP_URL` como secreto
       (paso 3). Se comprueba enviándolo desde `https://sello.tax/sign`.
 - [ ] **Los textos del landing que describen el API viejo**, que cambian en
       el landing de Sello con el dominio:

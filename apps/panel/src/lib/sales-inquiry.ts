@@ -11,6 +11,7 @@
  * `sales-inquiry.test.ts`; the route is `routes/sales-inquiry.ts`.
  */
 
+import type { EmailConfig } from './config'
 import { deliverEmail, escapeHtml } from './email'
 
 export const TIMELINES = ['asap', '1m', '3m', 'exploring'] as const
@@ -161,14 +162,14 @@ export function inquiryEmail(
 }
 
 /**
- * Sends the inquiry to sales (`lib/email.ts`: Resend, or the console without
- * `RESEND_API_KEY`), with the visitor as `reply_to`. Throws if Resend
- * refuses it.
+ * Sends the inquiry to sales (`lib/email.ts`: SMTP, Resend, or the console
+ * without either), with the visitor as `reply_to`. Throws if the mail
+ * service refuses it.
  */
 export async function sendInquiry(
 	inquiry: SalesInquiry,
 	sender: Sender | null,
-	email: { resendKey: string | null; sales: string; from: string },
+	email: EmailConfig,
 	fetcher: typeof fetch = fetch
 ): Promise<void> {
 	const message = inquiryEmail(inquiry, sender)
@@ -226,7 +227,7 @@ export async function handleInquiry(
 	request: Request,
 	deps: {
 		siteOrigin: string
-		email: { resendKey: string | null; sales: string; from: string }
+		email: EmailConfig
 		sender: () => Promise<Sender | null>
 		fetcher?: typeof fetch
 		newId?: () => string

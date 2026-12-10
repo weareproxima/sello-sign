@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	signmail "proxima.la/sello/sign/internal/mail"
 )
 
 // DefaultCountries are the countries offered when SIGN_COUNTRIES is unset:
@@ -42,9 +44,12 @@ type Config struct {
 	// each space's.
 	RequestsPerMinute *int
 	LogRetentionDays  *int
-	// ResendAPIKey sends the notices through Resend (RESEND_API_KEY); ""
-	// writes them to the log. EmailFrom is their sender (EMAIL_FROM). The
-	// same variables as the panel's.
+	// SMTPURL sends the notices through an SMTP server (SMTP_URL,
+	// smtps://user:pass@host:port; in the cloud, Recado's); without it,
+	// ResendAPIKey sends them through Resend (RESEND_API_KEY); without
+	// either they're written to the log. EmailFrom is their sender
+	// (EMAIL_FROM). The same variables as the panel's.
+	SMTPURL      string
 	ResendAPIKey string
 	EmailFrom    string
 	LogFormat    string
@@ -53,7 +58,7 @@ type Config struct {
 
 // DefaultEmailFrom is the notices' sender when EMAIL_FROM is unset: the
 // panel's.
-const DefaultEmailFrom = "Sello Sign <noreply@sign.sello.tax>"
+const DefaultEmailFrom = "Sello Sign <no-reply@sign.sello.tax>"
 
 // Billing says the cloud talks to Sello's billing.
 func (c Config) Billing() bool {
@@ -80,6 +85,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		BillingURL:         strings.TrimRight(get("BILLING_URL", ""), "/"),
 		BillingToken:       get("BILLING_TOKEN", ""),
 		BillingPushToken:   get("BILLING_PUSH_TOKEN", ""),
+		SMTPURL:            get("SMTP_URL", ""),
 		ResendAPIKey:       get("RESEND_API_KEY", ""),
 		EmailFrom:          get("EMAIL_FROM", DefaultEmailFrom),
 		LogFormat:          get("LOG_FORMAT", "json"),
@@ -119,6 +125,11 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	}
 	if _, err := mail.ParseAddress(c.EmailFrom); err != nil {
 		return Config{}, errors.New("config: EMAIL_FROM must be an address, like " + DefaultEmailFrom)
+	}
+	if c.SMTPURL != "" {
+		if _, err := signmail.ParseSMTPURL(c.SMTPURL); err != nil {
+			return Config{}, errors.New("config: " + err.Error())
+		}
 	}
 	countries := get("SIGN_COUNTRIES", strings.Join(DefaultCountries, ","))
 	for _, cc := range strings.Split(countries, ",") {
