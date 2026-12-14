@@ -253,7 +253,7 @@ function Verify() {
 							htmlFor="document"
 							help={
 								mode === 'api'
-									? 'El JWT de El Salvador o el XML firmado de los demás países.'
+									? 'El JWT de El Salvador o el XML firmado de los demás países que firma Sello Sign.'
 									: 'Un JWT de El Salvador o el XML firmado de Costa Rica, Guatemala, Panamá o República Dominicana.'
 							}
 						>

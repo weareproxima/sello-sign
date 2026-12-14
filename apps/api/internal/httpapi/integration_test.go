@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"proxima.la/sello/sign/internal/auth"
+	"proxima.la/sello/sign/internal/cache"
 	"proxima.la/sello/sign/internal/model"
+	"proxima.la/sello/sign/internal/signing/countries"
 )
 
 func fakeCert(taxID string) string { return base64.StdEncoding.EncodeToString([]byte("fake:" + taxID)) }
@@ -301,6 +304,23 @@ func TestCountries(t *testing.T) {
 	}
 	key := h.key(ana, ws, "test", []string{"sign"}, "")
 	h.expect(h.do("POST", "/signatures", key, `{"id":"x"}`, "X-Organization-Id", "GT-1"), 409, "country-not-enabled")
+}
+
+// Honduras, with the real registry, where SIGN_COUNTRIES offers it: its
+// organizations exist, but uploading a certificate, signing and verifying
+// answer 501 country-not-implemented.
+func TestHonduras(t *testing.T) {
+	h := newHarness(t, func(d *Deps) {
+		d.Signer = NewSigner(testKeyring(t), cache.NewMaterial(100, time.Minute), countries.Registry(), []string{"SV", "HN"}, d.Store.ActiveMaterial)
+	})
+	ana := h.person("ana", auth.Claims{})
+	ws := h.space(ana, "A")
+	org := h.organization(ana, ws, "Empresa", "08011999123456", "HN")
+	h.expect(h.do("POST", "/workspaces/"+ws+"/organizations/"+org+"/certificates", ana,
+		map[string]any{"environment": "test", "file": fakeCert("08011999123456")}), 501, "country-not-implemented")
+	key := h.key(ana, ws, "test", []string{"sign"}, "")
+	h.expect(h.do("POST", "/signatures", key, `{"id":"x"}`, "X-Organization-Id", org), 501, "country-not-implemented")
+	h.expect(h.do("POST", "/verifications", key, map[string]any{"signature": "x"}, "X-Organization-Id", org), 501, "country-not-implemented")
 }
 
 func TestHealthAndContract(t *testing.T) {

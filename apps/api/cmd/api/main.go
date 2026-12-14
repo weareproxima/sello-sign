@@ -27,7 +27,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -42,6 +41,7 @@ import (
 	"proxima.la/sello/sign/internal/ratelimit"
 	"proxima.la/sello/sign/internal/retention"
 	"proxima.la/sello/sign/internal/secrets"
+	"proxima.la/sello/sign/internal/signing"
 	"proxima.la/sello/sign/internal/signing/countries"
 	"proxima.la/sello/sign/internal/store"
 )
@@ -177,7 +177,9 @@ func serve() error {
 
 	registry := countries.Registry()
 	for _, c := range cfg.Countries {
-		if !slices.Contains(registry.Codes(), c) {
+		// Unknown, or registered until its signer is written (it answers
+		// 501 country-not-implemented).
+		if country, ok := registry.Lookup(c); !ok || !signing.Implemented(country) {
 			slog.Warn("SIGN_COUNTRIES names a country without a signer", "country", c)
 		}
 	}

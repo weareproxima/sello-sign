@@ -71,7 +71,7 @@ function SignTest() {
 						Con el certificado activo del ambiente. La firma queda en el
 						registro, como las del API.{' '}
 						{format === 'json'
-							? 'En El Salvador, el DTE en JSON.'
+							? 'El documento en JSON.'
 							: 'El documento en XML.'}
 					</CardDescription>
 				</CardHeader>

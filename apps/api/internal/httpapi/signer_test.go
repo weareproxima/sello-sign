@@ -5,14 +5,17 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"proxima.la/sello/sign/internal/cache"
+	"proxima.la/sello/sign/internal/config"
 	"proxima.la/sello/sign/internal/ids"
 	"proxima.la/sello/sign/internal/model"
 	"proxima.la/sello/sign/internal/secrets"
 	"proxima.la/sello/sign/internal/signing"
+	"proxima.la/sello/sign/internal/signing/countries"
 	"proxima.la/sello/sign/internal/store"
 )
 
@@ -114,4 +117,41 @@ func TestSignerWithAFakeCountry(t *testing.T) {
 	if p := signingProblem(ErrCountryNotEnabled); p.Status != 409 || p.Type != "country-not-enabled" {
 		t.Fatalf("country not enabled → %+v", p)
 	}
+}
+
+// Honduras, with the real registry: registered without its signer (the SAR
+// hasn't published how its documents are signed), it isn't offered by
+// default; where SIGN_COUNTRIES offers it, it reads no certificate and
+// signs and verifies nothing, with 501 before looking for a certificate.
+func TestHondurasWithoutASigner(t *testing.T) {
+	if slices.Contains(config.DefaultCountries, "HN") {
+		t.Fatal("HN is offered by default")
+	}
+	load := func(context.Context, string, model.Environment) (store.Certificate, []byte, error) {
+		t.Fatal("looked for a certificate")
+		return store.Certificate{}, nil, nil
+	}
+	byDefault := NewSigner(testKeyring(t), cache.NewMaterial(10, time.Minute), countries.Registry(), config.DefaultCountries, load)
+	if _, err := byDefault.Country("HN"); !errors.Is(err, ErrCountryNotEnabled) {
+		t.Fatalf("HN by default: %v", err)
+	}
+
+	s := NewSigner(testKeyring(t), cache.NewMaterial(10, time.Minute), countries.Registry(), []string{"HN"}, load)
+	hn, err := s.Country("hn")
+	if err != nil {
+		t.Fatalf("HN isn't registered: %v", err)
+	}
+	notImplemented := func(what string, err error) {
+		t.Helper()
+		if p := signingProblem(err); p == nil || p.Status != 501 || p.Type != "country-not-implemented" {
+			t.Fatalf("%s: %v → %+v", what, err, p)
+		}
+	}
+	_, _, err = hn.ParseCertificate(signing.Upload{Data: []byte("x")})
+	notImplemented("certificate", err)
+	org := store.Organization{ID: ids.New(), Country: "HN", TaxID: "08011999123456"}
+	_, err = s.Sign(context.Background(), org, model.Test, []byte(`{"id":"1"}`), "application/json")
+	notImplemented("sign", err)
+	_, err = s.Verify(context.Background(), org, model.Test, []byte("x"))
+	notImplemented("verify", err)
 }

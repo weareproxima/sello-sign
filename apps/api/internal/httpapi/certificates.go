@@ -102,7 +102,7 @@ func (s *Server) uploadCertificate(w http.ResponseWriter, r *http.Request, c *ca
 		return
 	}
 	if info.TaxID != "" && model.TaxIDKey(info.TaxID) != model.TaxIDKey(c.org.TaxID) {
-		writeProblem(w, problem(http.StatusUnprocessableEntity, "certificate-tax-id-mismatch", "El certificado es de otro contribuyente: su NIT no es el de la organización."))
+		writeProblem(w, problem(http.StatusUnprocessableEntity, "certificate-tax-id-mismatch", "El certificado es de otro contribuyente: su identificación tributaria no es la de la organización."))
 		return
 	}
 	id := ids.New()

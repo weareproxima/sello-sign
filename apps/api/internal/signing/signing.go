@@ -109,6 +109,12 @@ type Country interface {
 // signer is written.
 func NotImplemented(code string) Country { return notImplemented(code) }
 
+// Implemented says whether c signs: false for NotImplemented's placeholder.
+func Implemented(c Country) bool {
+	_, placeholder := c.(notImplemented)
+	return !placeholder
+}
+
 type notImplemented string
 
 func (c notImplemented) Code() string { return string(c) }

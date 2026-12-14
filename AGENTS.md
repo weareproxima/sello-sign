@@ -1,9 +1,11 @@
 # Instrucciones para agentes
 
 Sello Sign, el firmador: firma documentos tributarios electrónicos (JWS en El
-Salvador; XMLDSig o XAdES en los demás países) para proveedores de facturación
-electrónica. Open source (AGPL-3.0), con su nube en `sign.sello.tax`. Este
-repositorio es su **reconstrucción** (decidida el 2026-11-17 y el 2026-11-19):
+Salvador; XMLDSig o XAdES en los otros diez países que firma) para proveedores
+de facturación electrónica. Honduras está registrado desde el 2026-12-14, sin
+firmar todavía: su firma espera los protocolos tecnológicos de la SAR. Open
+source (AGPL-3.0), con su nube en `sign.sello.tax`. Este repositorio es su
+**reconstrucción** (decidida el 2026-11-17 y el 2026-11-19):
 el código anterior, SvelteKit con el API en Elysia, todo en TS, está en
 `../sign-old`, que se lee pero no se cambia. Sin compatibilidad con nada suyo:
 ni datos, ni rutas, ni el contrato. El diseño está en `../sello/docs/sello-sign.md`;
@@ -24,8 +26,10 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
     `internal/signing/xmldsig`, el único DOM compatible con xmldom, la firma
     XMLDSig y su verificación; `internal/signing/xades`, lo de XAdES encima de
     él; `internal/signing/countries/<cc>`, un paquete por país, y
-    `countries.go`, el registro con todos; `testdata/vectors/<cc>`, las firmas
-    de referencia de `../sign-old`.
+    `countries.go`, el registro con todos (Honduras, `hn`, es
+    `signing.NotImplemented`: subir un certificado, firmar y verificar
+    responden `501 country-not-implemented`); `testdata/vectors/<cc>`, las
+    firmas de referencia de `../sign-old`.
   - `internal/config` (el entorno), `internal/model` (roles, scopes,
     ambientes, el alcance de un espacio sobre una organización),
     `internal/auth` (las claves y el token del panel), `internal/secrets`
@@ -78,8 +82,9 @@ en Go) y las de better-auth, del panel, en el esquema `auth`.
 - API: `DATABASE_URL`, `REDIS_URL`, `SIGN_SECRETS_KEY` (32 bytes en base64:
   AES-256-GCM para el material de los certificados), `PANEL_URL` (el `iss` del
   token y su JWKS), `API_URL` (su `aud`), `SIGN_COUNTRIES` (los países que se
-  ofrecen; por defecto `SV,DO,CR,PA,GT`, los que ya se probaron), `CLOUD`
-  (`true` en `sign.sello.tax`), `SIGN_RATE_LIMIT_PER_MINUTE` y
+  ofrecen; por defecto `SV,DO,CR,PA,GT`, los que ya se probaron; `HN`, sin
+  firmador, responde `501`), `CLOUD` (`true` en `sign.sello.tax`),
+  `SIGN_RATE_LIMIT_PER_MINUTE` y
   `SIGN_LOG_RETENTION_DAYS` (los límites de los espacios sin plan; vacías,
   ninguno), `SMTP_URL`, `RESEND_API_KEY` y `EMAIL_FROM` (los avisos: por
   SMTP con `SMTP_URL`, en la nube Recado; si no, por Resend con la clave; sin

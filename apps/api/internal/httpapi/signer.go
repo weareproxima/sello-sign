@@ -63,6 +63,20 @@ func (s *Signer) Country(code string) (signing.Country, error) {
 	return c, nil
 }
 
+// signer is the country of an organization that signs or verifies. One
+// whose signer isn't written yet has no certificate to look for: it answers
+// signing.ErrNotImplemented before that.
+func (s *Signer) signer(code string) (signing.Country, error) {
+	c, err := s.Country(code)
+	if err != nil {
+		return nil, err
+	}
+	if !signing.Implemented(c) {
+		return nil, signing.ErrNotImplemented
+	}
+	return c, nil
+}
+
 // Seal encrypts a certificate's material for its row.
 func (s *Signer) Seal(certificateID string, m signing.Material) ([]byte, error) {
 	pem, err := signing.EncodeMaterial(m)
@@ -107,7 +121,7 @@ func (s *Signer) active(ctx context.Context, org store.Organization, env model.E
 
 // Sign signs body with the organization's active certificate in env.
 func (s *Signer) Sign(ctx context.Context, org store.Organization, env model.Environment, body []byte, contentType string) (signing.Signed, error) {
-	country, err := s.Country(org.Country)
+	country, err := s.signer(org.Country)
 	if err != nil {
 		return signing.Signed{}, err
 	}
@@ -121,7 +135,7 @@ func (s *Signer) Sign(ctx context.Context, org store.Organization, env model.Env
 // Verify checks a signature against the organization's active certificate
 // in env, also an expired one.
 func (s *Signer) Verify(ctx context.Context, org store.Organization, env model.Environment, signature []byte) (signing.Verification, error) {
-	country, err := s.Country(org.Country)
+	country, err := s.signer(org.Country)
 	if err != nil {
 		return signing.Verification{}, err
 	}

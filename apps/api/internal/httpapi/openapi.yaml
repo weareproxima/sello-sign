@@ -69,7 +69,7 @@ paths:
           application/xml:
             schema:
               type: string
-              description: El comprobante de los demás países.
+              description: El comprobante de los demás países que firma Sello Sign.
       responses:
         '200':
           description: Firmado.

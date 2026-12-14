@@ -594,7 +594,7 @@ export function createApi(transport: Transport) {
 				{ method: 'DELETE' }
 			),
 
-		/** Signs from the panel: JSON in El Salvador, XML elsewhere. */
+		/** Signs from the panel: the document as its country's format says. */
 		sign: (
 			workspace: string,
 			organization: string,

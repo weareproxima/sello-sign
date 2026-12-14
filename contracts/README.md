@@ -53,8 +53,11 @@ firmar de prueba desde el panel.
   nombra a más de una, `409 organization-ambiguous`) entre las que alcanza la clave (las de su espacio
   y las que su espacio tiene delegadas; una clave de una sola organización,
   solo esa). Cuerpo: el documento tal cual (`application/json` en El Salvador,
-  `application/xml` en los demás países). Firma con el certificado activo del
-  ambiente de la clave. Respuesta `200`:
+  `application/xml` en los demás países que firma). Firma con el certificado
+  activo del ambiente de la clave; un país registrado sin firmador (Honduras,
+  hasta que la SAR publique sus protocolos tecnológicos) responde
+  `501 country-not-implemented`, también al subir un certificado y al
+  verificar. Respuesta `200`:
   `{ "signature": "…", "document_id": "…", "document_type": "…" }`.
 - `POST /verifications`, con `X-Organization-Id`:
   `{ "signature": "…", "environment"? }` → `{ "valid", "document", "document_id", "document_type" }`,
@@ -261,7 +264,8 @@ propia) no hay ninguno salvo los que se configuren: los de la consola
   - `POST …/certificates`
     `{ "environment", "file" (base64), "password"?, "activate" (true por defecto) }`
     → `{ "id", "environment", "tax_id", "subject", "issuer", "serial", "not_before", "not_after", "active", "created_at" }`.
-    `422` si el país no lee el archivo o su NIT no es el de la organización.
+    `422` si el país no lee el archivo o la identificación tributaria que trae
+    no es la de la organización (`certificate-tax-id-mismatch`).
   - `PATCH …/certificates/{c}` `{ "active" }`: activar uno desactiva el otro
     activo del mismo ambiente.
   - `DELETE …/certificates/{c}`.

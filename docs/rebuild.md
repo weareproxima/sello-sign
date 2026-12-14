@@ -81,6 +81,8 @@ encuentro: se extienden sin romper a quien los usa.
   `internal/emission/infrastructure/sign`).
 - Las pruebas de punta a punta en la nube.
 - Cada país contra el ambiente de pruebas de su fisco antes de ofrecerlo.
+- El firmador de Honduras, cuando la SAR publique sus protocolos
+  tecnológicos (registrado sin firmar el 2026-12-14: «Honduras»).
 
 ## Estado
 
@@ -289,6 +291,31 @@ conocidas, sale igual que antes (`TestIssuerName`).
 Pruebas, desde `apps/api`:
 `go test ./internal/signing/xades/... ./internal/signing/countries/{cr,gt,ec,co}`.
 Los vectores se regeneran con `cd tools/vectors && bun run gen.ts cr gt ec co`.
+
+### Honduras
+
+Registrado el 2026-12-14, sin firmar todavía. Su norma, el Acuerdo 739-2026
+de la Secretaría de Finanzas (La Gaceta 37,314, 2026-12-07), hace del
+documento fiscal electrónico un JSON con su JSON Schema (art. 58), firmado
+con la firma electrónica avanzada del contribuyente, certificada por la SAR
+(arts. 4 num. 46 y 35-A); el formato de la firma, el certificado y sus
+servicios los fijarán los protocolos tecnológicos de la SAR, que no están
+publicados. Su identificador tributario es el RTN (14 dígitos).
+
+Hasta entonces, `countries/hn` es `signing.NotImplemented("HN")`: el registro
+lo conoce, pero no está en el `SIGN_COUNTRIES` por defecto (crear una
+organización de Honduras responde `409 country-not-enabled`), y donde una
+instalación lo ofrece, subir un certificado, firmar y verificar responden
+`501 country-not-implemented`; el `Signer` lo dice antes de buscar el
+certificado, que una organización de un país sin firmador no puede tener
+(`signing.Implemented`), y el API avisa al arrancar si `SIGN_COUNTRIES` lo
+nombra. El panel lo nombra (`COUNTRIES.HN`, con el RTN) y sabe que sus
+documentos son JSON (`documentFormat`), sin ofrecerlo; el servidor MCP dice
+que todavía no se firma.
+
+Pruebas: `TestRegistry` y `TestHonduras` de `internal/signing/countries`;
+`TestHondurasWithoutASigner` y, con `POSTGRES_TEST_URL`, `TestHonduras` de
+`internal/httpapi`; y `src/lib/countries.test.ts` del panel.
 
 ### Panel
 

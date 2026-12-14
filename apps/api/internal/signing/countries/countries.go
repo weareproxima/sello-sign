@@ -1,5 +1,7 @@
-// Package countries builds the registry of every country Sign signs for.
-// Which ones the API offers is its configuration (SIGN_COUNTRIES).
+// Package countries builds the registry of every country Sign knows: the
+// ones it signs for and, until their signer is written, the ones it only
+// registers (Honduras, whose signature the SAR hasn't published yet). Which
+// ones the API offers is its configuration (SIGN_COUNTRIES).
 package countries
 
 import (
@@ -11,6 +13,7 @@ import (
 	"proxima.la/sello/sign/internal/signing/countries/do"
 	"proxima.la/sello/sign/internal/signing/countries/ec"
 	"proxima.la/sello/sign/internal/signing/countries/gt"
+	"proxima.la/sello/sign/internal/signing/countries/hn"
 	"proxima.la/sello/sign/internal/signing/countries/pa"
 	"proxima.la/sello/sign/internal/signing/countries/pe"
 	"proxima.la/sello/sign/internal/signing/countries/sv"
@@ -21,6 +24,6 @@ import (
 func Registry() *signing.Registry {
 	return signing.NewRegistry(
 		bo.New(), br.New(), co.New(), cr.New(), do.New(), ec.New(),
-		gt.New(), pa.New(), pe.New(), sv.New(), uy.New(),
+		gt.New(), hn.New(), pa.New(), pe.New(), sv.New(), uy.New(),
 	)
 }

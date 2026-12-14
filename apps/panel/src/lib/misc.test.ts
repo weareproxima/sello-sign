@@ -30,7 +30,7 @@ describe('safeRedirect', () => {
 })
 
 describe('checkDocument', () => {
-	it('wants JSON in El Salvador and XML elsewhere', () => {
+	it('wants the JSON or the XML its format says', () => {
 		expect(checkDocument('{"a":1}', 'json')).toBeNull()
 		expect(checkDocument('{a', 'json')).toMatch(/JSON válido/)
 		expect(checkDocument('<a/>', 'xml')).toBeNull()

@@ -11,6 +11,9 @@ export const COUNTRIES: Record<string, { name: string; taxId: string }> = {
 	CO: { name: 'Colombia', taxId: 'NIT' },
 	UY: { name: 'Uruguay', taxId: 'RUT' },
 	BR: { name: 'Brasil', taxId: 'CNPJ' },
+	// Registered without its signer, until the SAR publishes how its
+	// documents are signed: not offered.
+	HN: { name: 'Honduras', taxId: 'RTN' },
 }
 
 /**
@@ -23,6 +26,12 @@ export const countryName = (code: string) => COUNTRIES[code]?.name ?? code
 export const taxIdLabel = (code: string) =>
 	COUNTRIES[code]?.taxId ?? 'Identificación tributaria'
 
-/** El Salvador signs JSON (JWS); every other country, XML. */
+/**
+ * The countries whose documents are JSON: El Salvador's DTE (signed as a
+ * JWS) and Honduras's, which Sign doesn't sign yet. The rest, XML.
+ */
+const JSON_COUNTRIES: ReadonlySet<string> = new Set(['SV', 'HN'])
+
+/** What a country's documents are, to sign them from the panel. */
 export const documentFormat = (code: string): 'json' | 'xml' =>
-	code === 'SV' ? 'json' : 'xml'
+	JSON_COUNTRIES.has(code) ? 'json' : 'xml'
