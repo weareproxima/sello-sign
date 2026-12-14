@@ -146,7 +146,7 @@ func mcpInstructions(k *auth.Key) string {
 		scopes[i] = string(sc)
 	}
 	lines := []string{
-		"Sello Sign signs and verifies electronic invoicing documents with the method each country's tax authority requires: a JWS over the JSON DTE in El Salvador, XMLDSig or XAdES over the XML in the other countries it signs (Bolivia, Brazil, Colombia, Costa Rica, the Dominican Republic, Ecuador, Guatemala, Panama, Peru and Uruguay). It does not sign Honduras's documents yet (`country-not-implemented`). It does not send documents to the tax authority.",
+		"Sello Sign signs and verifies electronic invoicing documents with the method each country's tax authority requires: a JWS over the JSON DTE in El Salvador, XMLDSig or XAdES over the XML in the other countries it signs (Bolivia, Brazil, Colombia, Costa Rica, the Dominican Republic, Ecuador, Guatemala, Panama, Peru and Uruguay). Honduras, only where the installation offers it, is signed provisionally until its tax authority (the SAR) publishes how: a JWS (RS256) over the JSON document, with the certificate in the header's `x5c`. It does not send documents to the tax authority.",
 		"A workspace is Sign's customer and keeps organizations: the taxpayers, each with its certificates. A delegation lets another workspace sign with an organization it does not own. Management tools take an organization's `id`; sign_document and verify_signature also take its tax id.",
 		fmt.Sprintf("This API key works in the `%s` environment with the scopes %s; only the tools those scopes allow are listed.", k.Environment, strings.Join(scopes, ", ")),
 		"Signing counts against the workspace's per-minute and monthly limits (get_workspace shows them). A failed call returns the API's problem as JSON: `type`, `detail` and, for a limit, `applies_to`, `limit` and `retry_after` in seconds. Texts from the API are in Spanish.",
@@ -288,7 +288,8 @@ func (r *recorder) Write(b []byte) (int, error) {
 // decodeArgs reads a tool's arguments into v, refusing unknown ones. The
 // SDK leaves that to the tool: its typed tools would decode them into a
 // map and write them again, and a document to sign must reach the route
-// with its keys in their order (El Salvador's JWS signs them so).
+// with its keys in their order (the JWS of El Salvador and Honduras signs
+// them so).
 func decodeArgs(raw json.RawMessage, v any) error {
 	if t := bytes.TrimSpace(raw); len(t) == 0 || bytes.Equal(t, []byte("null")) {
 		raw = []byte("{}")
@@ -392,8 +393,8 @@ var mcpTools = []mcpTool{
 		tool: &mcp.Tool{
 			Name: "sign_document",
 			Description: "Signs an electronic invoicing document with the organization's active certificate in the key's environment, with its country's method (POST /signatures). " +
-				"Pass a JSON document as an object (El Salvador) or an XML document as a string (the other countries Sign signs); a string that is JSON text is signed as JSON. " +
-				"Each call counts against the workspace's per-minute and monthly limits and is recorded in the signing log. Returns `signature` (a JWS in El Salvador, the signed XML in the other countries), `document_id` and `document_type`.",
+				"Pass a JSON document as an object (El Salvador, Honduras) or an XML document as a string (the other countries Sign signs); a string that is JSON text is signed as JSON. " +
+				"Each call counts against the workspace's per-minute and monthly limits and is recorded in the signing log. Returns `signature` (a JWS in El Salvador and Honduras, the signed XML in the other countries), `document_id` and `document_type`.",
 			InputSchema: object(schemaProps{
 				"organization": argOrganizationRef,
 				"document": map[string]any{
@@ -429,7 +430,7 @@ var mcpTools = []mcpTool{
 				"Returns `valid`, the signed `document` as text, `document_id` and `document_type`.",
 			InputSchema: object(schemaProps{
 				"organization": argOrganizationRef,
-				"signature":    schemaString("A JWS (El Salvador) or a signed XML document (the other countries Sign signs)."),
+				"signature":    schemaString("A JWS (El Salvador, Honduras) or a signed XML document (the other countries Sign signs)."),
 			}, "organization", "signature"),
 			Annotations: titled(readOnly, "Verify a signature"),
 		},

@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"proxima.la/sello/sign/internal/auth"
 	"proxima.la/sello/sign/internal/cache"
+	"proxima.la/sello/sign/internal/config"
 	"proxima.la/sello/sign/internal/model"
 	"proxima.la/sello/sign/internal/signing/countries"
 )
@@ -306,21 +308,56 @@ func TestCountries(t *testing.T) {
 	h.expect(h.do("POST", "/signatures", key, `{"id":"x"}`, "X-Organization-Id", "GT-1"), 409, "country-not-enabled")
 }
 
-// Honduras, with the real registry, where SIGN_COUNTRIES offers it: its
-// organizations exist, but uploading a certificate, signing and verifying
-// answer 501 country-not-implemented.
+// Honduras, with the real registry, where SIGN_COUNTRIES offers it: a .p12
+// whose serialNumber is the organization's RTN signs its documents as a
+// JWS with the certificate in x5c, and /verifications checks them. Where
+// it isn't offered (the default), its organizations aren't created.
 func TestHonduras(t *testing.T) {
 	h := newHarness(t, func(d *Deps) {
 		d.Signer = NewSigner(testKeyring(t), cache.NewMaterial(100, time.Minute), countries.Registry(), []string{"SV", "HN"}, d.Store.ActiveMaterial)
 	})
 	ana := h.person("ana", auth.Claims{})
 	ws := h.space(ana, "A")
-	org := h.organization(ana, ws, "Empresa", "08011999123456", "HN")
-	h.expect(h.do("POST", "/workspaces/"+ws+"/organizations/"+org+"/certificates", ana,
-		map[string]any{"environment": "test", "file": fakeCert("08011999123456")}), 501, "country-not-implemented")
+	org := h.organization(ana, ws, "Empresa", "0801-1999-123456", "HN")
+	upload := func(file []byte, password string) response {
+		return h.do("POST", "/workspaces/"+ws+"/organizations/"+org+"/certificates", ana, map[string]any{
+			"environment": "test", "file": base64.StdEncoding.EncodeToString(file), "password": password,
+		})
+	}
+	h.expect(upload(hnCertificate(t, "08011999654321"), "1234"), 422, "certificate-tax-id-mismatch")
+	h.expect(upload(hnCertificate(t, "RTN 08011999123456"), "1234"), 422, "invalid-certificate")
+	h.expect(upload(hnCertificate(t, "08011999123456"), "4321"), 422, "invalid-certificate")
+	cert := h.expect(upload(hnCertificate(t, "08011999123456"), "1234"), 201).json(t)
+	if str(cert, "tax_id") != "08011999123456" || cert["active"] != true {
+		t.Fatalf("certificate: %v", cert)
+	}
+
 	key := h.key(ana, ws, "test", []string{"sign"}, "")
-	h.expect(h.do("POST", "/signatures", key, `{"id":"x"}`, "X-Organization-Id", org), 501, "country-not-implemented")
-	h.expect(h.do("POST", "/verifications", key, map[string]any{"signature": "x"}, "X-Organization-Id", org), 501, "country-not-implemented")
+	signed := h.expect(h.do("POST", "/signatures", key, hnFactura, "X-Organization-Id", org), 200).json(t)
+	if str(signed, "document_id") != "5042026121408011999123456000001010000012412345678" || str(signed, "document_type") != "01" ||
+		!strings.HasPrefix(str(signed, "signature"), "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpPU0UiLCJ4NWMiOlsi") {
+		t.Fatalf("signed: %v", signed)
+	}
+	h.expect(h.do("POST", "/signatures", key, `{"emisor":{"rtn":"08011999654321"}}`, "X-Organization-Id", org), 422, "invalid-document")
+
+	v := h.expect(h.do("POST", "/verifications", key, map[string]any{"signature": str(signed, "signature")}, "X-Organization-Id", org), 200).json(t)
+	if v["valid"] != true || str(v, "document") != hnFactura || str(v, "document_id") != str(signed, "document_id") {
+		t.Fatalf("verification: %v", v)
+	}
+	// By the panel's token, as «Verificar una firma» does.
+	v = h.expect(h.do("POST", "/verifications", ana, map[string]any{"signature": str(signed, "signature"), "environment": "test"}, "X-Organization-Id", org), 200).json(t)
+	if v["valid"] != true {
+		t.Fatalf("verification with the token: %v", v)
+	}
+
+	// Not offered: the default SIGN_COUNTRIES.
+	byDefault := newHarness(t, func(d *Deps) {
+		d.Signer = NewSigner(testKeyring(t), cache.NewMaterial(100, time.Minute), countries.Registry(), config.DefaultCountries, d.Store.ActiveMaterial)
+	})
+	bea := byDefault.person("bea", auth.Claims{})
+	other := byDefault.space(bea, "B")
+	byDefault.expect(byDefault.do("POST", "/workspaces/"+other+"/organizations", bea,
+		map[string]any{"name": "Empresa", "tax_id": "08011999123456", "country": "HN"}), 409, "country-not-enabled")
 }
 
 func TestHealthAndContract(t *testing.T) {

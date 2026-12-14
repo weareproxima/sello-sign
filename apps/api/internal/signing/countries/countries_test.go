@@ -13,28 +13,23 @@ func TestRegistry(t *testing.T) {
 	if got, want := strings.Join(r.Codes(), ","), "BO,BR,CO,CR,DO,EC,GT,HN,PA,PE,SV,UY"; got != want {
 		t.Fatalf("codes = %s, want %s", got, want)
 	}
-	// Every one signs but Honduras, registered until the SAR publishes how
-	// its documents are signed.
+	// Every one signs, Honduras with Sello's provisional choices.
 	for _, code := range r.Codes() {
 		c, _ := r.Lookup(code)
-		if got, want := signing.Implemented(c), code != "HN"; got != want {
-			t.Errorf("%s: implemented = %v, want %v", code, got, want)
+		if !signing.Implemented(c) {
+			t.Errorf("%s isn't implemented", code)
 		}
 	}
 }
 
+// Honduras is registered and signs, provisionally until the SAR publishes
+// its protocols (countries/hn tests how).
 func TestHonduras(t *testing.T) {
 	hn, ok := Registry().Lookup("hn")
-	if !ok || hn.Code() != "HN" {
-		t.Fatalf("Honduras isn't registered: %v", hn)
+	if !ok || hn.Code() != "HN" || !signing.Implemented(hn) {
+		t.Fatalf("Honduras isn't registered with its signer: %v", hn)
 	}
-	if _, _, err := hn.ParseCertificate(signing.Upload{Data: []byte("x")}); !errors.Is(err, signing.ErrNotImplemented) {
-		t.Errorf("certificate: %v", err)
-	}
-	if _, err := hn.Sign(signing.Material{}, []byte(`{"a":1}`), "application/json", signing.Options{}); !errors.Is(err, signing.ErrNotImplemented) {
-		t.Errorf("sign: %v", err)
-	}
-	if _, err := hn.Verify(signing.Material{}, []byte("x")); !errors.Is(err, signing.ErrNotImplemented) {
-		t.Errorf("verify: %v", err)
+	if _, err := hn.Sign(signing.Material{}, []byte(`{"a":1}`), "application/json", signing.Options{}); errors.Is(err, signing.ErrNotImplemented) || !errors.Is(err, signing.ErrInvalidCertificate) {
+		t.Errorf("sign without material: %v", err)
 	}
 }

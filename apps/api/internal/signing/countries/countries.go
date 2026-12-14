@@ -1,7 +1,9 @@
 // Package countries builds the registry of every country Sign knows: the
 // ones it signs for and, until their signer is written, the ones it only
-// registers (Honduras, whose signature the SAR hasn't published yet). Which
-// ones the API offers is its configuration (SIGN_COUNTRIES).
+// registers (signing.NotImplemented; none today). Honduras signs with
+// Sello's provisional choices until the SAR publishes its protocols. Which
+// ones the API offers is its configuration (SIGN_COUNTRIES), and Honduras
+// isn't among the default ones.
 package countries
 
 import (

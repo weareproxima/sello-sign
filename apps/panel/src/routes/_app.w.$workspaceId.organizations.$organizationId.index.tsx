@@ -48,6 +48,7 @@ import {
 	type Certificate,
 	type Environment,
 } from '#/lib/api'
+import { taxIdLabel } from '#/lib/countries'
 import { ENVIRONMENT_LABELS, formatDate } from '#/lib/format'
 import { notify } from '#/lib/notify'
 import { organizationKey, useOrganization } from '#/lib/organization'
@@ -61,7 +62,7 @@ export const Route = createFileRoute(
 })
 
 function Certificates() {
-	const { workspaceId, organizationId } = useOrganization()
+	const { workspaceId, organizationId, data: organization } = useOrganization()
 	const { canManage } = useWorkspace()
 	const queryClient = useQueryClient()
 	const key = ['certificates', workspaceId, organizationId] as const
@@ -225,6 +226,7 @@ function Certificates() {
 				onOpenChange={setUploading}
 				workspaceId={workspaceId}
 				organizationId={organizationId}
+				country={organization?.country}
 				onUploaded={refresh}
 			/>
 			<Confirm
@@ -258,12 +260,15 @@ function UploadDialog({
 	onOpenChange,
 	workspaceId,
 	organizationId,
+	country,
 	onUploaded,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	workspaceId: string
 	organizationId: string
+	/** The organization's, to name its tax id (RTN in Honduras). */
+	country?: string
 	onUploaded: () => Promise<unknown>
 }) {
 	const [environment, setEnvironment] = React.useState<Environment>('test')
@@ -303,7 +308,9 @@ function UploadDialog({
 						<DialogTitle>Subir un certificado</DialogTitle>
 						<DialogDescription>
 							El archivo de la autoridad tributaria (.crt, .p12, .pfx) y, si lo
-							lleva, su PIN. Sello Sign lee su NIT y su vigencia.
+							lleva, su PIN. Sello Sign lee su{' '}
+							{country ? taxIdLabel(country) : 'identificación tributaria'} y su
+							vigencia.
 						</DialogDescription>
 					</DialogHeader>
 					<FormError

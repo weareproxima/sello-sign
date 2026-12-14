@@ -54,7 +54,8 @@ export const Route = createFileRoute('/_app/w/$workspaceId/verify')({
 	component: Verify,
 })
 
-/** A JWS (El Salvador): three base64url parts. Its key isn't inside. */
+/** A JWS (El Salvador, Honduras): three base64url parts. El Salvador's
+ * doesn't carry its key; Honduras's carries its certificate (x5c). */
 const isJwt = (value: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value.trim())
 
 type Mode = 'api' | 'browser'
@@ -253,7 +254,7 @@ function Verify() {
 							htmlFor="document"
 							help={
 								mode === 'api'
-									? 'El JWT de El Salvador o el XML firmado de los demás países que firma Sello Sign.'
+									? 'El JWT de El Salvador u Honduras, o el XML firmado de los demás países que firma Sello Sign.'
 									: 'Un JWT de El Salvador o el XML firmado de Costa Rica, Guatemala, Panamá o República Dominicana.'
 							}
 						>

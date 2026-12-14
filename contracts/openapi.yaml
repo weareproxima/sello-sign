@@ -65,7 +65,11 @@ paths:
           application/json:
             schema:
               type: object
-              description: El DTE de El Salvador.
+              description: |
+                El DTE de El Salvador o, donde la instalación lo ofrece, el
+                documento de Honduras (provisional hasta los protocolos de la
+                SAR: un objeto JSON, que se firma entero como un JWS RS256
+                con el certificado en `x5c`).
           application/xml:
             schema:
               type: string
@@ -141,7 +145,7 @@ paths:
               properties:
                 signature:
                   type: string
-                  description: El JWS (El Salvador) o el XML firmado.
+                  description: El JWS (El Salvador, Honduras) o el XML firmado.
                 environment:
                   $ref: '#/components/schemas/Environment'
                   description: Obligatorio con el token; con una clave, el suyo o nada.

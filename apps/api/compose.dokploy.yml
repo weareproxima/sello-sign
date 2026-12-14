@@ -57,7 +57,9 @@ services:
       # `aud`.
       API_URL: ${API_URL:-https://api.sign.sello.tax}
       REDIS_URL: redis://sello-sign-valkey:6379/0
-      SIGN_COUNTRIES: ${SIGN_COUNTRIES:-SV,DO,CR,PA,GT}
+      # Sello's cloud names HN (provisional, docs/deploy.md «Honduras,
+      # provisional»): the platform signs Honduras only in its test environment.
+      SIGN_COUNTRIES: ${SIGN_COUNTRIES:-SV,DO,CR,PA,GT,HN}
       CLOUD: 'true'
       # The space of Sello's platform (docs/deploy.md, «El espacio de la
       # plataforma»). The first deploy can go without it only if CLOUD is

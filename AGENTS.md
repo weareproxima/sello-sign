@@ -2,8 +2,9 @@
 
 Sello Sign, el firmador: firma documentos tributarios electrónicos (JWS en El
 Salvador; XMLDSig o XAdES en los otros diez países que firma) para proveedores
-de facturación electrónica. Honduras está registrado desde el 2026-12-14, sin
-firmar todavía: su firma espera los protocolos tecnológicos de la SAR. Open
+de facturación electrónica. Honduras firma desde el 2026-12-14 con lo que
+decidió Sello, **provisional hasta los protocolos tecnológicos de la SAR**
+(un JWS sobre su JSON), y solo donde `SIGN_COUNTRIES` lo nombra. Open
 source (AGPL-3.0), con su nube en `sign.sello.tax`. Este repositorio es su
 **reconstrucción** (decidida el 2026-11-17 y el 2026-11-19):
 el código anterior, SvelteKit con el API en Elysia, todo en TS, está en
@@ -25,11 +26,15 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
     `internal/signing/c14n`, la canonicalización propia;
     `internal/signing/xmldsig`, el único DOM compatible con xmldom, la firma
     XMLDSig y su verificación; `internal/signing/xades`, lo de XAdES encima de
-    él; `internal/signing/countries/<cc>`, un paquete por país, y
-    `countries.go`, el registro con todos (Honduras, `hn`, es
-    `signing.NotImplemented`: subir un certificado, firmar y verificar
-    responden `501 country-not-implemented`); `testdata/vectors/<cc>`, las
-    firmas de referencia de `../sign-old`.
+    él; `internal/signing/jws`, el JWS compacto hecho a mano (RS256 y RS512)
+    de los países cuyo documento es JSON, El Salvador y Honduras;
+    `internal/signing/countries/<cc>`, un paquete por país, y
+    `countries.go`, el registro con todos (un país sin firmador sería
+    `signing.NotImplemented`, que responde `501 country-not-implemented`;
+    hoy no hay ninguno). Honduras (`hn`) firma con lo provisional de Sello,
+    todo en `countries/hn/provisional.go`: cuando la SAR publique sus
+    protocolos, se cambia ese archivo. `testdata/vectors/<cc>`, las firmas de
+    referencia de `../sign-old`.
   - `internal/config` (el entorno), `internal/model` (roles, scopes,
     ambientes, el alcance de un espacio sobre una organización),
     `internal/auth` (las claves y el token del panel), `internal/secrets`
@@ -82,8 +87,9 @@ en Go) y las de better-auth, del panel, en el esquema `auth`.
 - API: `DATABASE_URL`, `REDIS_URL`, `SIGN_SECRETS_KEY` (32 bytes en base64:
   AES-256-GCM para el material de los certificados), `PANEL_URL` (el `iss` del
   token y su JWKS), `API_URL` (su `aud`), `SIGN_COUNTRIES` (los países que se
-  ofrecen; por defecto `SV,DO,CR,PA,GT`, los que ya se probaron; `HN`, sin
-  firmador, responde `501`), `CLOUD` (`true` en `sign.sello.tax`),
+  ofrecen; por defecto `SV,DO,CR,PA,GT`, los que ya se probaron; `HN`, que
+  firma de forma provisional, solo si se nombra: `docs/deploy.md`), `CLOUD`
+  (`true` en `sign.sello.tax`),
   `SIGN_RATE_LIMIT_PER_MINUTE` y
   `SIGN_LOG_RETENTION_DAYS` (los límites de los espacios sin plan; vacías,
   ninguno), `SMTP_URL`, `RESEND_API_KEY` y `EMAIL_FROM` (los avisos: por

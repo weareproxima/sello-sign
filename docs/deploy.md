@@ -50,7 +50,7 @@ llamada del panel al API responde `401`.
 | `BILLING_URL`                                           | no                   | `https://billing.sello.tax` por defecto.                                                                                                                                                                                                        |
 | `BILLING_TOKEN`                                         | sí                   | Sign → cobro (activar un espacio, reportar el uso cada hora). Es el valor de `BILLING_SIGN_TOKEN` del cobro de Sello.                                                                                                                           |
 | `BILLING_PUSH_TOKEN`                                    | sí                   | Cobro → Sign (`PUT /api/billing/organizations/{id}`). Es el valor de `SIGN_PUSH_TOKEN` del cobro. Distinto del anterior: el API no arranca si son iguales.                                                                                      |
-| `SIGN_COUNTRIES`, `LOG_LEVEL`                           | no                   | Los países que se ofrecen (`SV,DO,CR,PA,GT`; `HN` está registrado sin firmador y responde `501`) y el nivel de los logs (`info`).                                                                                                               |
+| `SIGN_COUNTRIES`, `LOG_LEVEL`                           | no                   | Los países que se ofrecen (`SV,DO,CR,PA,GT` por defecto en el código; el compose de la nube añade `HN`, que firma de forma provisional: «Honduras, provisional») y el nivel de los logs (`info`).                                               |
 | `SMTP_URL`                                              | no                   | Por dónde salen los avisos del API (certificados por vencer, el uso del plan): Recado, como `no-reply@sign.sello.tax`, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella, los avisos solo se escriben en sus logs. |
 | `RESEND_API_KEY`                                        | no                   | Una clave de Resend, en lugar de `SMTP_URL` (que va antes). En la nube ya no se usa.                                                                                                                                                            |
 | `EMAIL_FROM`                                            | no                   | Su remitente: `Sello Sign <no-reply@sign.sello.tax>` por defecto en el compose, el mismo del panel.                                                                                                                                             |
@@ -77,6 +77,51 @@ destinatario, en lugar de enviarlo: se da por enviado y no se repite. Se
 comprueba en los logs (la primera vuelta, un minuto después de arrancar):
 `notices` con `sent` y `pending` cuando hubo alguno, o
 `could not send a notice` con el código del servidor.
+
+### Honduras, provisional
+
+Desde el 2026-12-14, Sign firma Honduras con lo que decidió Sello,
+**provisional hasta los protocolos de la SAR** (un JWS `RS256` sobre el JSON,
+con el certificado en `x5c`; `docs/rebuild.md`, «Honduras»). Por eso `HN` no
+está en los países por defecto ni en los que ofrece el panel: una
+instalación lo activa nombrándolo en `SIGN_COUNTRIES`, con los demás, porque
+la variable los reemplaza a todos:
+
+```sh
+SIGN_COUNTRIES=SV,DO,CR,PA,GT,HN
+```
+
+En la nube va así, para que la plataforma de Sello emita la Factura de
+Honduras en su ambiente de prueba contra su fisco falso
+(`../sello/docs/honduras-plan.md`, fase 5):
+
+1. `HN` en `SIGN_COUNTRIES`: desde el 2026-12-14, el valor por defecto de
+   `apps/api/compose.dokploy.yml` ya lo nombra (`SV,DO,CR,PA,GT,HN`), así que
+   basta con desplegar mientras el Environment del servicio «Sign API» no
+   fije la variable; si la fija, va ahí, con `HN` (reenviado entero desde el
+   gestor de contraseñas, como cualquier cambio). Nada más cambia: ni
+   migraciones ni otra variable. Se comprueba en el contenedor
+   (`docker inspect`, su `SIGN_COUNTRIES`) y en los logs del arranque, que no
+   dicen `SIGN_COUNTRIES names a country without a signer`.
+2. **Antes** que la plataforma (Sign primero en el corte): con `HN` fuera,
+   crear la organización de Honduras responde `409 country-not-enabled`.
+3. La plataforma, con su clave de gestión (`SIGN_MANAGEMENT_KEY`), crea la
+   organización (`POST /workspaces/self/organizations` con
+   `"country": "HN"` y su RTN en `tax_id`) y sube su certificado
+   (`POST /workspaces/self/organizations/{id}/certificates` con
+   `environment`, el `.p12` en base64 en `file` y su PIN en `password`); el
+   `serialNumber` del sujeto tiene que ser el RTN, 14 dígitos (uno de
+   desarrollo: `go run ./tools/devcert -hn <RTN>` en `../sello/apps/api`).
+   Firma con `POST /signatures`, `Content-Type: application/json` y su clave
+   de prueba (`SIGN_API_KEY_TEST`).
+
+`SIGN_COUNTRIES` vale para los dos ambientes: Sign no limita Honduras a las
+claves de prueba; que se emita solo en prueba lo decide la plataforma
+(`-emit-environments hn=test`). **Volver atrás** es quitar `HN` de
+`SIGN_COUNTRIES` y desplegar: sus organizaciones y certificados se quedan,
+pero firmar y verificar con ellas responde `409 country-not-enabled`.
+Cuando la SAR publique sus protocolos, `HN` entra en los países por defecto
+con su firmador definitivo, y la variable ya no hace falta.
 
 ### Panel (Worker)
 

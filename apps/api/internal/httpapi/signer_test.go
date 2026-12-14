@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"proxima.la/sello/sign/internal/secrets"
 	"proxima.la/sello/sign/internal/signing"
 	"proxima.la/sello/sign/internal/signing/countries"
+	"proxima.la/sello/sign/internal/signing/signingtest"
 	"proxima.la/sello/sign/internal/store"
 )
 
@@ -119,17 +121,37 @@ func TestSignerWithAFakeCountry(t *testing.T) {
 	}
 }
 
-// Honduras, with the real registry: registered without its signer (the SAR
-// hasn't published how its documents are signed), it isn't offered by
-// default; where SIGN_COUNTRIES offers it, it reads no certificate and
-// signs and verifies nothing, with 501 before looking for a certificate.
-func TestHondurasWithoutASigner(t *testing.T) {
+// hnFactura is a Factura of Honduras in Sello provisional v1, cut down to
+// what Sign reads.
+const hnFactura = `{"version":1,"ambiente":"00","numero":"000-001-01-00000124",` +
+	`"caee":"5042026121408011999123456000001010000012412345678",` +
+	`"emisor":{"rtn":"08011999123456","nombre":"Empresa"},"tipoDocumento":"01",` +
+	`"fechaEmision":"2026-12-14T10:30:00-06:00","resumen":{"total":"345.00"}}`
+
+// hnCertificate is a .p12 (PIN 1234) of the RTN, as tools/devcert -hn makes
+// one.
+func hnCertificate(t *testing.T, rtn string) []byte {
+	t.Helper()
+	cert := signingtest.Issue(t, pkix.Name{CommonName: "EMPRESA DE PRUEBA", SerialNumber: rtn})
+	return signingtest.PKCS12(t, cert, "1234", false)
+}
+
+// Honduras, with the real registry: it signs with Sello's provisional
+// choices, but isn't offered by default; where SIGN_COUNTRIES offers it,
+// the API signs and verifies its documents with the organization's .p12.
+func TestHondurasSigner(t *testing.T) {
 	if slices.Contains(config.DefaultCountries, "HN") {
 		t.Fatal("HN is offered by default")
 	}
+	var (
+		cert   store.Certificate
+		sealed []byte
+	)
 	load := func(context.Context, string, model.Environment) (store.Certificate, []byte, error) {
-		t.Fatal("looked for a certificate")
-		return store.Certificate{}, nil, nil
+		if sealed == nil {
+			return store.Certificate{}, nil, store.ErrNotFound
+		}
+		return cert, sealed, nil
 	}
 	byDefault := NewSigner(testKeyring(t), cache.NewMaterial(10, time.Minute), countries.Registry(), config.DefaultCountries, load)
 	if _, err := byDefault.Country("HN"); !errors.Is(err, ErrCountryNotEnabled) {
@@ -138,20 +160,42 @@ func TestHondurasWithoutASigner(t *testing.T) {
 
 	s := NewSigner(testKeyring(t), cache.NewMaterial(10, time.Minute), countries.Registry(), []string{"HN"}, load)
 	hn, err := s.Country("hn")
+	if err != nil || !signing.Implemented(hn) {
+		t.Fatalf("HN isn't offered with its signer: %v", err)
+	}
+	org := store.Organization{ID: ids.New(), Country: "HN", TaxID: "0801-1999-123456"}
+	m, info, err := hn.ParseCertificate(signing.Upload{Data: hnCertificate(t, "08011999123456"), Password: "1234"})
+	if err != nil || model.TaxIDKey(info.TaxID) != model.TaxIDKey(org.TaxID) {
+		t.Fatalf("certificate: %q %v", info.TaxID, err)
+	}
+	if _, _, err := hn.ParseCertificate(signing.Upload{Data: hnCertificate(t, "08011999123456"), Password: "4321"}); signingProblem(err) == nil || signingProblem(err).Type != "invalid-certificate" {
+		t.Fatalf("wrong PIN: %v", err)
+	}
+	cert = store.Certificate{ID: ids.New(), NotAfter: &info.NotAfter}
+	if sealed, err = s.Seal(cert.ID, m); err != nil {
+		t.Fatal(err)
+	}
+
+	signed, err := s.Sign(context.Background(), org, model.Test, []byte(hnFactura), "application/json")
 	if err != nil {
-		t.Fatalf("HN isn't registered: %v", err)
+		t.Fatal(err)
 	}
-	notImplemented := func(what string, err error) {
-		t.Helper()
-		if p := signingProblem(err); p == nil || p.Status != 501 || p.Type != "country-not-implemented" {
-			t.Fatalf("%s: %v → %+v", what, err, p)
-		}
+	if signed.Document != (signing.Document{ID: "5042026121408011999123456000001010000012412345678", Type: "01"}) {
+		t.Fatalf("document = %+v", signed.Document)
 	}
-	_, _, err = hn.ParseCertificate(signing.Upload{Data: []byte("x")})
-	notImplemented("certificate", err)
-	org := store.Organization{ID: ids.New(), Country: "HN", TaxID: "08011999123456"}
-	_, err = s.Sign(context.Background(), org, model.Test, []byte(`{"id":"1"}`), "application/json")
-	notImplemented("sign", err)
-	_, err = s.Verify(context.Background(), org, model.Test, []byte("x"))
-	notImplemented("verify", err)
+	v, err := s.Verify(context.Background(), org, model.Test, signed.Signature)
+	if err != nil || !v.Valid || string(v.Payload) != hnFactura || v.Document != signed.Document {
+		t.Fatalf("verify: %+v %v", v, err)
+	}
+	if v, err := s.Verify(context.Background(), org, model.Test, []byte("x.y.z")); err != nil || v.Valid {
+		t.Fatalf("verify garbage: %+v %v", v, err)
+	}
+	_, err = s.Sign(context.Background(), org, model.Test, []byte(`{"ambiente":"02"}`), "application/json")
+	if p := signingProblem(err); p == nil || p.Status != 422 || p.Type != "invalid-document" {
+		t.Fatalf("another environment: %v → %+v", err, p)
+	}
+	_, err = s.Sign(context.Background(), org, model.Test, []byte(`<a/>`), "application/xml")
+	if p := signingProblem(err); p == nil || p.Status != 415 {
+		t.Fatalf("XML: %v → %+v", err, p)
+	}
 }

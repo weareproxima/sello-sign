@@ -52,13 +52,26 @@ firmar de prueba desde el panel.
   de la organización o su NIT (sin importar guiones, espacios ni puntos; si
   nombra a más de una, `409 organization-ambiguous`) entre las que alcanza la clave (las de su espacio
   y las que su espacio tiene delegadas; una clave de una sola organización,
-  solo esa). Cuerpo: el documento tal cual (`application/json` en El Salvador,
-  `application/xml` en los demás países que firma). Firma con el certificado
-  activo del ambiente de la clave; un país registrado sin firmador (Honduras,
-  hasta que la SAR publique sus protocolos tecnológicos) responde
+  solo esa). Cuerpo: el documento tal cual (`application/json` en El Salvador
+  y Honduras, `application/xml` en los demás países que firma). Firma con el
+  certificado activo del ambiente de la clave; un país registrado sin
+  firmador (`signing.NotImplemented`; hoy, ninguno) responde
   `501 country-not-implemented`, también al subir un certificado y al
   verificar. Respuesta `200`:
   `{ "signature": "…", "document_id": "…", "document_type": "…" }`.
+- **Honduras** (solo donde `SIGN_COUNTRIES` lo nombra; no está entre los de
+  por defecto), **provisional hasta los protocolos de la SAR**: el cuerpo es
+  un objeto JSON («Sello provisional v1»), que se firma entero, sin sus
+  espacios (`json.Compact`), como un JWS compacto con la cabecera
+  `{"alg":"RS256","typ":"JOSE","x5c":["<el certificado en base64>"]}`.
+  `document_id` es su `caee` (o, sin él, uno al azar, como en los demás
+  países) y `document_type`, su `tipoDocumento`; si los trae, `ambiente`
+  tiene que ser `"00"` o `"01"` y `emisor.rtn`, el RTN del certificado
+  (`422 invalid-document` si no). Su certificado es un `.p12` con su PIN
+  cuyo sujeto lleva en `serialNumber` el RTN de la organización, los 14
+  dígitos y nada más. Verificar pide esa cabecera, con un certificado de la
+  misma clave en `x5c`, y la firma del certificado activo de la
+  organización.
 - `POST /verifications`, con `X-Organization-Id`:
   `{ "signature": "…", "environment"? }` → `{ "valid", "document", "document_id", "document_type" }`,
   con `document` el documento firmado en texto (el JSON de un JWS o el XML).
@@ -413,8 +426,9 @@ consulte con herramientas en lugar de armar las llamadas HTTP. Como el de
 
 `sign_document` recibe la organización (su id o su NIT, como
 `X-Organization-Id`) y el documento: un objeto JSON, que llega a la ruta tal
-cual, byte a byte y con sus claves en su orden (el JWS de El Salvador las
-firma así), o un texto, que es XML si empieza por `<` y JSON si no.
+cual, byte a byte y con sus claves en su orden (el JWS de El Salvador y el
+de Honduras las firman así), o un texto, que es XML si empieza por `<` y
+JSON si no.
 `deactivate_certificate` es destructiva porque, si era el activo, la
 organización deja de firmar en ese ambiente hasta que se active otro.
 

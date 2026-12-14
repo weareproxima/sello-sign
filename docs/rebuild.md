@@ -81,8 +81,11 @@ encuentro: se extienden sin romper a quien los usa.
   `internal/emission/infrastructure/sign`).
 - Las pruebas de punta a punta en la nube.
 - Cada país contra el ambiente de pruebas de su fisco antes de ofrecerlo.
-- El firmador de Honduras, cuando la SAR publique sus protocolos
-  tecnológicos (registrado sin firmar el 2026-12-14: «Honduras»).
+- El firmador de Honduras con los protocolos tecnológicos de la SAR: firma
+  desde el 2026-12-14 con lo provisional de Sello («Honduras»); cuando la
+  SAR los publique, se cambia `countries/hn/provisional.go`, se hacen sus
+  vectores con sus ejemplos y entra en `DefaultCountries` y en
+  `OFFERED_COUNTRIES` del panel.
 
 ## Estado
 
@@ -196,6 +199,17 @@ también el de los países XAdES (ver «Firmadores XAdES»), que usan su
 `SerializeAround` y, para ellos, ganó unas búsquedas (`Child`, `ChildrenNS`,
 `FirstDescendant`, `ElementByLocalName`, `TrimmedText`).
 
+**El JWS, compartido** (2026-12-14): el esqueleto del JWS compacto que El
+Salvador armaba a mano —la cabecera y el contenido en base64url sin relleno
+y la firma RSASSA-PKCS1-v1_5 sobre `cabecera.contenido`— vive en
+`internal/signing/jws` (`Sign`, `Parse`, `Token.Verify`, `CheckKey`, con
+`RS256` y `RS512`), que usa también Honduras. Lo propio de El Salvador se
+queda en `countries/sv`: su cabecera fija, `identificacion.*`, el viaje de
+`JSON.stringify(JSON.parse(body))` y el lector del `.crt` del MH. Sus
+vectores no cambiaron, y `TestJSONWebTokenVectors` de `jws` comprueba que el
+paquete solo, con la cabecera y el contenido de cada uno, escribe los mismos
+bytes que jsonwebtoken y los verifica.
+
 Diferencias con xml-crypto que los vectores no ejercitan, porque Go sigue la
 recomendación: el orden de los prefijos (código, no `localeCompare`), un
 comentario con `&` o `<` dentro de un resumen con comentarios, y una
@@ -210,7 +224,7 @@ emite); las comprobaciones de `exp`/`nbf` que hacía `jwt.verify` no se
 reproducen.
 
 Pruebas, desde `apps/api`:
-`go test ./internal/signing/c14n ./internal/signing/xmldsig ./internal/signing/countries/{sv,do,pa,bo,pe,uy,br}`.
+`go test ./internal/signing/c14n ./internal/signing/xmldsig ./internal/signing/jws ./internal/signing/countries/{sv,do,pa,bo,pe,uy,br}`.
 Los vectores se regeneran con `cd tools/vectors && bun run gen.ts sv do pa bo pe uy br`
 (cómo fija la hora y el azar, en `tools/vectors/README.md`).
 
@@ -294,28 +308,75 @@ Los vectores se regeneran con `cd tools/vectors && bun run gen.ts cr gt ec co`.
 
 ### Honduras
 
-Registrado el 2026-12-14, sin firmar todavía. Su norma, el Acuerdo 739-2026
-de la Secretaría de Finanzas (La Gaceta 37,314, 2026-12-07), hace del
-documento fiscal electrónico un JSON con su JSON Schema (art. 58), firmado
-con la firma electrónica avanzada del contribuyente, certificada por la SAR
-(arts. 4 num. 46 y 35-A); el formato de la firma, el certificado y sus
-servicios los fijarán los protocolos tecnológicos de la SAR, que no están
-publicados. Su identificador tributario es el RTN (14 dígitos).
+Registrado el 2026-12-14 y, el mismo día, con un firmador **provisional
+hasta los protocolos de la SAR**. Su norma, el Acuerdo 739-2026 de la
+Secretaría de Finanzas (La Gaceta 37,314, 2026-12-07), hace del documento
+fiscal electrónico un JSON con su JSON Schema (art. 58), firmado con la firma
+electrónica avanzada del contribuyente, certificada por la SAR (arts. 4 num.
+46 y 35-A); el formato de la firma, el certificado y sus servicios los
+fijarán los protocolos tecnológicos de la SAR, que no están publicados. Su
+identificador tributario es el RTN (14 dígitos).
 
-Hasta entonces, `countries/hn` es `signing.NotImplemented("HN")`: el registro
-lo conoce, pero no está en el `SIGN_COUNTRIES` por defecto (crear una
-organización de Honduras responde `409 country-not-enabled`), y donde una
-instalación lo ofrece, subir un certificado, firmar y verificar responden
-`501 country-not-implemented`; el `Signer` lo dice antes de buscar el
-certificado, que una organización de un país sin firmador no puede tener
-(`signing.Implemented`), y el API avisa al arrancar si `SIGN_COUNTRIES` lo
-nombra. El panel lo nombra (`COUNTRIES.HN`, con el RTN) y sabe que sus
-documentos son JSON (`documentFormat`), sin ofrecerlo; el servidor MCP dice
-que todavía no se firma.
+Mientras tanto, Sign firma con lo que decidió Sello para que la plataforma
+emita la Factura en su ambiente de prueba, contra un fisco falso («Lo
+provisional de las fases 4 y 5» de `../sello/docs/honduras-plan.md`). Todo
+lo provisional está en un solo archivo, `countries/hn/provisional.go`, y
+cambiarlo por lo de la SAR es cambiar ese archivo:
 
-Pruebas: `TestRegistry` y `TestHonduras` de `internal/signing/countries`;
-`TestHondurasWithoutASigner` y, con `POSTGRES_TEST_URL`, `TestHonduras` de
-`internal/httpapi`; y `src/lib/countries.test.ts` del panel.
+- **El documento** («Sello provisional v1»): un objeto JSON plano, como
+  `application/json`; XML no (`415`). Se firma entero, sin sus espacios
+  (`json.Compact`: las claves en su orden, y sus textos y números byte a
+  byte como llegaron), sin el BOM si lo trae.
+- **La firma:** un JWS compacto con `RS256` (`internal/signing/jws`), con la
+  cabecera, tal cual,
+  `{"alg":"RS256","typ":"JOSE","x5c":["<el DER del certificado en base64>"]}`:
+  el certificado va en la firma (solo el del firmante, en base64 estándar,
+  RFC 7515 §4.1.6). RSASSA-PKCS1-v1_5 es determinista: el mismo documento da
+  la misma firma.
+- **El certificado:** un `.p12` con su PIN, como el de Costa Rica (o un PEM
+  con su clave: `signing.ParseKeyAndCertificate`), con una clave RSA de 2048
+  bits o más. Es de la organización cuando el `serialNumber` de su sujeto es
+  exactamente su RTN: 14 dígitos y nada más (uno solo; sin él, otro texto,
+  separadores o dos, `422 invalid-certificate`); el API lo compara con el de
+  la organización (`422 certificate-tax-id-mismatch`). Uno de desarrollo sale
+  de `go run ./tools/devcert -hn <RTN>` en `../sello/apps/api`.
+- **Lo que Sign lee del documento:** `caee` (el identificador:
+  `document_id`, o uno al azar si no lo trae, como en los demás países),
+  `tipoDocumento` (`document_type`), `numero`, `emisor.rtn`, `fechaEmision`
+  y `ambiente`. Cada uno, si está, tiene que ser un texto; `ambiente`,
+  `"00"` (prueba) o `"01"` (producción), y `emisor.rtn`, sin separadores, el
+  RTN del certificado. Si no, `422 invalid-document`. El API responde y
+  registra, como de todos los países, solo `document_id` y `document_type`.
+  El ambiente del documento no se compara con el de la clave: un `Country`
+  no lo conoce; la plataforma emite Honduras solo en prueba.
+- **Verificar** (`POST /verifications`, con una clave o con el token, y el
+  servidor MCP): la cabecera tiene que decir `RS256`, no llevar `crit` y
+  traer en `x5c`, primero, un certificado de la misma clave pública que el
+  certificado activo de la organización, que es el que decide: un JWS
+  firmado por otro con su propio certificado en `x5c` no vale.
+
+**No se ofrece por defecto:** `HN` no está en `DefaultCountries` (crear una
+organización de Honduras responde `409 country-not-enabled`) ni en
+`OFFERED_COUNTRIES` del panel; una instalación lo activa con
+`SIGN_COUNTRIES` (`docs/deploy.md`). El panel lo nombra (`COUNTRIES.HN`, con
+el RTN), firma sus documentos como JSON (`documentFormat`) y los verifica
+«En Sello Sign»; el verificador «En su navegador», copia exacta del de
+`../sign-old`, no lo conoce. El servidor MCP dice que se firma de forma
+provisional y solo donde se ofrece.
+
+Pendiente: los protocolos de la SAR (y, con ellos, sus vectores, `HN` en
+`DefaultCountries` con `config_test.go` y en `OFFERED_COUNTRIES`, y el
+verificador del panel y su copia en `/sign/verify` del landing de Sello).
+
+Pruebas: `internal/signing/jws`, `internal/signing/countries/hn` (el
+certificado —`.p12` moderno y antiguo, PEM, otro RTN, un `serialNumber` que
+no es un RTN, un PIN equivocado, una clave de 1024 bits—, la cabecera y el
+contenido exactos, los metadatos, lo que rechaza al firmar y al verificar),
+`TestRegistry` y `TestHonduras` de `internal/signing/countries`,
+`TestHondurasSigner` de `internal/httpapi` (el `Signer` con el registro
+real, sin base) y, con `POSTGRES_TEST_URL`, `TestHonduras` de
+`internal/httpapi` (subir, firmar y verificar por HTTP); y
+`src/lib/countries.test.ts` del panel.
 
 ### Panel
 

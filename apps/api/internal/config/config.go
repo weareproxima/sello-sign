@@ -16,7 +16,9 @@ import (
 )
 
 // DefaultCountries are the countries offered when SIGN_COUNTRIES is unset:
-// those already tested against their authority.
+// those already tested against their authority. Honduras isn't one: it
+// signs with Sello's provisional choices until the SAR publishes its
+// protocols, and SIGN_COUNTRIES names it where it's wanted.
 var DefaultCountries = []string{"SV", "DO", "CR", "PA", "GT"}
 
 // Config is the API's.

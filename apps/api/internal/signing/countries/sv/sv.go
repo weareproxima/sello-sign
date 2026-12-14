@@ -3,7 +3,9 @@
 // made it with jsonwebtoken: the header {"alg":"RS512","typ":"JWT"} and, as
 // payload, JSON.stringify(JSON.parse(body)). An XML body (which the MH does
 // not use) is signed as it is, with the header {"alg":"RS512"} and a random
-// document id.
+// document id. The compact JWS itself is the jws package's, which Honduras
+// shares; what is El Salvador's (the fixed header, identificacion.*, the
+// JSON round trip and the MH's .crt) stays here.
 //
 // Its certificate is the MH's .crt: an XML (CertificadoMH) with the
 // taxpayer's NIT, the validity and the keys, the private one as PKCS #8.
@@ -12,9 +14,7 @@ package sv
 import (
 	"bytes"
 	"crypto"
-	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -28,6 +28,7 @@ import (
 	"unicode/utf8"
 
 	"proxima.la/sello/sign/internal/signing"
+	"proxima.la/sello/sign/internal/signing/jws"
 )
 
 // New returns the country's signer.
@@ -39,13 +40,9 @@ func (country) Code() string { return "SV" }
 
 // Sign signs a DTE.
 func (country) Sign(m signing.Material, body []byte, contentType string, o signing.Options) (signing.Signed, error) {
-	key, ok := m.Key.(*rsa.PrivateKey)
-	if !ok {
-		return signing.Signed{}, fmt.Errorf("%w: the key is not RSA", signing.ErrInvalidCertificate)
-	}
-	if key.N.BitLen() < 2048 {
-		// jsonwebtoken refuses RS512 with a smaller key.
-		return signing.Signed{}, fmt.Errorf("%w: RS512 needs a key of at least 2048 bits", signing.ErrInvalidCertificate)
+	if err := jws.CheckKey(m.Key, jws.RS512); err != nil {
+		// jsonwebtoken refused RS512 with a smaller key, too.
+		return signing.Signed{}, err
 	}
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	if !utf8.Valid(body) {
@@ -75,17 +72,12 @@ func (country) Sign(m signing.Material, body []byte, contentType string, o signi
 	if doc.ID, err = signing.DocumentIDOr(doc.ID, o); err != nil {
 		return signing.Signed{}, err
 	}
-	input := b64(header) + "." + b64(payload)
-	digest := sha512.Sum512([]byte(input))
-	sig, err := key.Sign(rand.Reader, digest[:], crypto.SHA512)
+	token, err := jws.Sign(m.Key, jws.RS512, []byte(header), []byte(payload))
 	if err != nil {
 		return signing.Signed{}, err
 	}
-	token := input + "." + base64.RawURLEncoding.EncodeToString(sig)
 	return signing.Signed{Signature: []byte(token), ContentType: "application/jose", Document: doc}, nil
 }
-
-func b64(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 
 // Verify checks an RS512 JWS against the material's public key, as
 // jwt.verify with algorithms ['RS512'] did, without its checks of exp and
@@ -95,30 +87,23 @@ func (country) Verify(m signing.Material, signature []byte) (signing.Verificatio
 	if !ok {
 		return signing.Verification{}, nil
 	}
-	parts := strings.Split(strings.TrimSpace(string(signature)), ".")
-	if len(parts) != 3 {
+	t, err := jws.Parse(string(signature))
+	if err != nil {
 		return signing.Verification{}, nil
 	}
-	header, err1 := base64.RawURLEncoding.DecodeString(parts[0])
-	payload, err2 := base64.RawURLEncoding.DecodeString(parts[1])
-	sig, err3 := base64.RawURLEncoding.DecodeString(parts[2])
-	if err1 != nil || err2 != nil || err3 != nil {
-		return signing.Verification{}, nil
-	}
-	h, err := parseJSON(string(header))
+	h, err := parseJSON(string(t.Header))
 	obj, ok := h.(*jsonObject)
 	if err != nil || !ok {
 		return signing.Verification{}, nil
 	}
-	if alg, _ := obj.get("alg"); alg != "RS512" {
+	if alg, _ := obj.get("alg"); alg != jws.RS512.Name {
 		return signing.Verification{}, nil
 	}
-	digest := sha512.Sum512([]byte(parts[0] + "." + parts[1]))
-	if rsa.VerifyPKCS1v15(pub, crypto.SHA512, digest[:], sig) != nil {
+	if !t.Verify(pub, jws.RS512) {
 		return signing.Verification{}, nil
 	}
-	v := signing.Verification{Valid: true, Payload: payload}
-	if p, err := parseJSON(string(payload)); err == nil {
+	v := signing.Verification{Valid: true, Payload: t.Payload}
+	if p, err := parseJSON(string(t.Payload)); err == nil {
 		v.Document = metadata(p)
 	}
 	return v, nil
