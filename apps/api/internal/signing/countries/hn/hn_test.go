@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +126,48 @@ func TestParseCertificate(t *testing.T) {
 	}
 }
 
+// The reference signatures of the four documents Honduras signs, made by
+// another implementation (tools/vectors/hn.ts, with node:crypto), with the
+// fixture key and a certificate of the RTN.
+func TestVectors(t *testing.T) {
+	cert, err := os.ReadFile(filepath.Join(signingtest.Dir(), "vectors", "hn", "cert.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, info, err := New().ParseCertificate(signing.Upload{Data: append(signingtest.KeyPEM(t), cert...)})
+	if err != nil || info.TaxID != rtn {
+		t.Fatalf("certificate: %q %v", info.TaxID, err)
+	}
+	signingtest.Run(t, New(), "hn", signingtest.Expect{Material: &m, NoHelium: true})
+
+	// What Sign reads of each: a note's are its own, not those of the
+	// Factura it modifies; an annulment's, its code and the annulled CAEE.
+	const issuedAt = "2026-12-14T10:30:00-06:00"
+	want := map[string]metadata{
+		"factura": {CAEE: caee, Number: "000-001-01-00000124", Type: "01", IssuedAt: issuedAt},
+		"nota-credito": {
+			CAEE: "5042026121408011999123456000001060000000712345678", Number: "000-001-06-00000007", Type: "06", IssuedAt: issuedAt,
+		},
+		"nota-debito": {
+			CAEE: "5042026121408011999123456000001070000000312345678", Number: "000-001-07-00000003", Type: "07", IssuedAt: issuedAt,
+		},
+		"anulacion": {
+			Kind: "ANULACION", AnnulmentCode: "7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37", AnnulledCAEE: caee, IssuedAt: "2026-12-14T15:45:00-06:00",
+		},
+	}
+	cases := signingtest.Load(t, "hn").Cases
+	if len(cases) != len(want) {
+		t.Errorf("%d vectors, want %d", len(cases), len(want))
+	}
+	for _, c := range cases {
+		w := want[c.Name]
+		w.IssuerRTN, w.Environment, w.hasIssuerRTN, w.hasEnvironment = rtn, "00", true, true
+		if md, err := readMetadata(c.Input(t)); err != nil || md != w {
+			t.Errorf("%s: metadata = %+v %v\nwant %+v", c.Name, md, err, w)
+		}
+	}
+}
+
 func TestSign(t *testing.T) {
 	m := material(t, rtn)
 	signed, err := New().Sign(m, []byte("\xef\xbb\xbf"+factura), "application/json", signing.Options{})
@@ -188,6 +232,16 @@ func TestMetadata(t *testing.T) {
 	if err != nil || signed.Document != (signing.Document{ID: "ABABABAB-ABAB-4BAB-ABAB-ABABABABABAB", Type: "01"}) {
 		t.Errorf("without caee: %+v %v", signed.Document, err)
 	}
+	// An annulment without its code, too; and another tipo isn't one.
+	rnd = bytes.NewReader(bytes.Repeat([]byte{0xab}, 16))
+	signed, err = New().Sign(m, []byte(`{"tipo":"ANULACION","caee":"1","tipoDocumento":"01"}`), "application/json", signing.Options{Rand: rnd})
+	if err != nil || signed.Document != (signing.Document{ID: "ABABABAB-ABAB-4BAB-ABAB-ABABABABABAB", Type: "ANULACION"}) {
+		t.Errorf("an annulment without its code: %+v %v", signed.Document, err)
+	}
+	signed, err = New().Sign(m, []byte(`{"tipo":"OTRO","caee":"1","tipoDocumento":"01","codigoAnulacion":"X"}`), "application/json", signing.Options{})
+	if err != nil || signed.Document != (signing.Document{ID: "1", Type: "01"}) {
+		t.Errorf("another tipo: %+v %v", signed.Document, err)
+	}
 	// Production is "01", and an RTN with separators is the same RTN.
 	if _, err := New().Sign(m, []byte(`{"ambiente":"01","emisor":{"rtn":"0801-1999-123456"}}`), "application/json", signing.Options{}); err != nil {
 		t.Errorf("production: %v", err)
@@ -212,6 +266,14 @@ func TestSignRejects(t *testing.T) {
 		"emisor not an object": `{"emisor":"08011999123456"}`,
 		"rtn not a string":     `{"emisor":{"rtn":8011999123456}}`,
 		"another issuer":       `{"emisor":{"rtn":"08011999654321"}}`,
+		"kind not a string":    `{"tipo":null}`,
+
+		"an annulment's code not a string":      `{"tipo":"ANULACION","codigoAnulacion":7}`,
+		"an annulment's date not a string":      `{"tipo":"ANULACION","fechaAnulacion":20261214}`,
+		"an annulment's document not an object": `{"tipo":"ANULACION","documentoAnulado":"` + caee + `"}`,
+		"an annulled caee not a string":         `{"tipo":"ANULACION","documentoAnulado":{"caee":null}}`,
+		"an annulment of another issuer":        `{"tipo":"ANULACION","emisor":{"rtn":"08011999654321"}}`,
+		"an annulment of another environment":   `{"tipo":"ANULACION","ambiente":"02"}`,
 	}
 	for name, doc := range documents {
 		if _, err := New().Sign(m, []byte(doc), "application/json", signing.Options{}); !errors.Is(err, signing.ErrInvalidDocument) {

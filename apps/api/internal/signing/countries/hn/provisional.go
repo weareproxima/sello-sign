@@ -8,8 +8,8 @@ package hn
 // Acuerdo 739-2026, which fix the document, the signature's format and the
 // certificate. Until it does, Honduras is signed with Sello's own choices
 // ("Sello provisional v1", decided on 2026-12-14: «Lo provisional de las
-// fases 4 y 5» of ../sello/docs/honduras-plan.md), only in a test
-// environment and against a fake tax authority. Every one of them is in
+// fases 4 y 5» and «de la fase 6» of ../sello/docs/honduras-plan.md), only
+// in a test environment and against a fake tax authority. Every one of them is in
 // this file, and only here: replacing them with the SAR's is a change to
 // this file, not a search. Each one is «provisional hasta los protocolos
 // de la SAR».
@@ -117,24 +117,41 @@ func rtnOf(cert *x509.Certificate) (string, bool) {
 // as in El Salvador.
 var environments = map[string]bool{"00": true, "01": true}
 
+// Provisional: the tipo that tells the Documento Electrónico de Anulación
+// (art. 41) from the numbered documents, which don't carry one. Nothing else
+// does: it's asked for like any other document, and has no number, CAI, CAEE
+// nor tipoDocumento of its own (those of documentoAnulado are the annulled
+// document's).
+const annulment = "ANULACION"
+
 // metadata is what Sign reads of a document, at the provisional paths of
-// Sello provisional v1. caee is the document's identifier and tipoDocumento
-// its type (document_id and document_type, what Sign answers and logs of
-// every country); the rest is checked when it's there.
+// Sello provisional v1: of a numbered one (the Factura, the Nota de crédito
+// and the Nota de débito, which share their shape) or of an annulment, the
+// one whose Kind is annulment. Its identifier —caee or codigoAnulacion— and
+// its type —tipoDocumento or tipo— are document_id and document_type, what
+// Sign answers and logs of every country; the rest is checked when it's
+// there.
 type metadata struct {
-	CAEE        string // caee: the 49-digit CAEE
-	Number      string // numero: 000-001-01-00000124
-	Type        string // tipoDocumento: "01", the Factura
+	Kind        string // tipo: "ANULACION", or empty in a numbered document
 	IssuerRTN   string // emisor.rtn
-	IssuedAt    string // fechaEmision: RFC 3339 with its zone
+	IssuedAt    string // fechaEmision or fechaAnulacion: RFC 3339 with its zone
 	Environment string // ambiente
+
+	// A numbered document's.
+	CAEE   string // caee: the 49-digit CAEE
+	Number string // numero: 000-001-01-00000124
+	Type   string // tipoDocumento: "01", Factura; "06", Nota de crédito; "07", Nota de débito
+
+	// An annulment's.
+	AnnulmentCode string // codigoAnulacion: an upper-case UUID
+	AnnulledCAEE  string // documentoAnulado.caee
 
 	hasIssuerRTN, hasEnvironment bool
 }
 
 // readMetadata reads them from a JSON object. A field that's there and
-// isn't a string, or an emisor that isn't an object, is an error; one
-// that's missing is empty.
+// isn't a string, or an emisor or a documentoAnulado that isn't an object,
+// is an error; one that's missing is empty.
 func readMetadata(doc []byte) (metadata, error) {
 	var md metadata
 	var root map[string]json.RawMessage
@@ -150,19 +167,30 @@ func readMetadata(doc []byte) (metadata, error) {
 		}
 		return ok
 	}
-	str(root, "caee", "caee", &md.CAEE)
-	str(root, "numero", "numero", &md.Number)
-	str(root, "tipoDocumento", "tipoDocumento", &md.Type)
-	str(root, "fechaEmision", "fechaEmision", &md.IssuedAt)
-	md.hasEnvironment = str(root, "ambiente", "ambiente", &md.Environment)
-	if raw, ok := root["emisor"]; ok {
-		var emisor map[string]json.RawMessage
-		if json.Unmarshal(raw, &emisor) != nil || emisor == nil {
-			errs = append(errs, errors.New("emisor is not an object"))
-		} else {
-			md.hasIssuerRTN = str(emisor, "rtn", "emisor.rtn", &md.IssuerRTN)
+	obj := func(key string) map[string]json.RawMessage {
+		raw, ok := root[key]
+		if !ok {
+			return nil
 		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil || fields == nil {
+			errs = append(errs, fmt.Errorf("%s is not an object", key))
+		}
+		return fields
 	}
+	str(root, "tipo", "tipo", &md.Kind)
+	if md.Kind == annulment {
+		str(root, "codigoAnulacion", "codigoAnulacion", &md.AnnulmentCode)
+		str(root, "fechaAnulacion", "fechaAnulacion", &md.IssuedAt)
+		str(obj("documentoAnulado"), "caee", "documentoAnulado.caee", &md.AnnulledCAEE)
+	} else {
+		str(root, "caee", "caee", &md.CAEE)
+		str(root, "numero", "numero", &md.Number)
+		str(root, "tipoDocumento", "tipoDocumento", &md.Type)
+		str(root, "fechaEmision", "fechaEmision", &md.IssuedAt)
+	}
+	md.hasEnvironment = str(root, "ambiente", "ambiente", &md.Environment)
+	md.hasIssuerRTN = str(obj("emisor"), "rtn", "emisor.rtn", &md.IssuerRTN)
 	return md, errors.Join(errs...)
 }
 
@@ -181,5 +209,8 @@ func (md metadata) check(rtn string) error {
 
 // document is what Sign answers and logs of it.
 func (md metadata) document() signing.Document {
+	if md.Kind == annulment {
+		return signing.Document{ID: md.AnnulmentCode, Type: md.Kind}
+	}
 	return signing.Document{ID: md.CAEE, Type: md.Type}
 }

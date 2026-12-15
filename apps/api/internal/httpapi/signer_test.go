@@ -128,6 +128,14 @@ const hnFactura = `{"version":1,"ambiente":"00","numero":"000-001-01-00000124",`
 	`"emisor":{"rtn":"08011999123456","nombre":"Empresa"},"tipoDocumento":"01",` +
 	`"fechaEmision":"2026-12-14T10:30:00-06:00","resumen":{"total":"345.00"}}`
 
+// hnAnnulment is the Documento Electrónico de Anulación of hnFactura. The
+// platform asks for its signature as for any other document's.
+const hnAnnulment = `{"version":1,"ambiente":"00","tipo":"ANULACION",` +
+	`"codigoAnulacion":"7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37","fechaAnulacion":"2026-12-14T15:45:00-06:00",` +
+	`"emisor":{"rtn":"08011999123456","nombre":"Empresa"},` +
+	`"documentoAnulado":{"tipoDocumento":"01","numero":"000-001-01-00000124","cai":"35A1B2-C3D4E5-F6A7B8-C9D0E1-F2A3B4-C5",` +
+	`"caee":"5042026121408011999123456000001010000012412345678","fechaEmision":"2026-12-14T10:30:00-06:00"}}`
+
 // hnCertificate is a .p12 (PIN 1234) of the RTN, as tools/devcert -hn makes
 // one.
 func hnCertificate(t *testing.T, rtn string) []byte {
@@ -186,6 +194,13 @@ func TestHondurasSigner(t *testing.T) {
 	v, err := s.Verify(context.Background(), org, model.Test, signed.Signature)
 	if err != nil || !v.Valid || string(v.Payload) != hnFactura || v.Document != signed.Document {
 		t.Fatalf("verify: %+v %v", v, err)
+	}
+	annulment, err := s.Sign(context.Background(), org, model.Test, []byte(hnAnnulment), "application/json")
+	if err != nil || annulment.Document != (signing.Document{ID: "7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37", Type: "ANULACION"}) {
+		t.Fatalf("annulment = %+v %v", annulment.Document, err)
+	}
+	if v, err := s.Verify(context.Background(), org, model.Test, annulment.Signature); err != nil || !v.Valid || string(v.Payload) != hnAnnulment || v.Document != annulment.Document {
+		t.Fatalf("verify the annulment: %+v %v", v, err)
 	}
 	if v, err := s.Verify(context.Background(), org, model.Test, []byte("x.y.z")); err != nil || v.Valid {
 		t.Fatalf("verify garbage: %+v %v", v, err)

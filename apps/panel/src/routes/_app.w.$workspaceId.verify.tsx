@@ -32,12 +32,13 @@ import { api, type Environment, type Organization } from '#/lib/api'
 import { countryName } from '#/lib/countries'
 import { ENVIRONMENT_LABELS, formatDate } from '#/lib/format'
 import { SEGMENT, SEGMENTED } from '#/lib/recipes'
-import {
-	verifySignatureClient,
-	type ClientVerifyCountry,
-	type ClientVerifyResult,
-} from '#/lib/verify-client'
 import { cn } from '#/lib/utils'
+import {
+	carriesCertificate,
+	verifyInBrowser,
+	type BrowserVerifyCountry,
+	type BrowserVerifyResult,
+} from '#/lib/verify-browser'
 import { useWorkspace } from '#/lib/workspace'
 
 /**
@@ -45,9 +46,10 @@ import { useWorkspace } from '#/lib/workspace'
  * the API (`POST /verifications` with the panel's token): against its
  * active certificate in an environment, so a JWS of El Salvador needs no
  * certificate pasted; the API processes it in memory and keeps nothing. Or,
- * without sending anything, in the browser, with the verifier of Sello's
- * site (`sello.tax/sign/verify`), a byte-for-byte copy of ../sign-old's
- * (`lib/verify-client.ts`).
+ * without sending anything, in the browser (`lib/verify-browser.ts`): with
+ * the verifier of Sello's site (`sello.tax/sign/verify`), a byte-for-byte
+ * copy of ../sign-old's (`lib/verify-client.ts`), and, for Honduras, which
+ * the site doesn't show, with the panel's own.
  */
 export const Route = createFileRoute('/_app/w/$workspaceId/verify')({
 	head: () => ({ meta: [{ title: 'Verificar una firma — Sello Sign' }] }),
@@ -60,7 +62,14 @@ const isJwt = (value: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value.trim())
 
 type Mode = 'api' | 'browser'
 
-const CLIENT_COUNTRIES: ClientVerifyCountry[] = ['SV', 'DO', 'CR', 'PA', 'GT']
+const BROWSER_COUNTRIES: BrowserVerifyCountry[] = [
+	'SV',
+	'DO',
+	'CR',
+	'PA',
+	'GT',
+	'HN',
+]
 
 /** The organizations whose certificate the person may verify with: the
  * space's own, and delegated ones that sign or read certificates. */
@@ -84,7 +93,7 @@ function fromApi(
 	},
 	signed: string,
 	country: string
-): ClientVerifyResult {
+): BrowserVerifyResult {
 	let payload: unknown = result.document
 	if (result.document && isJwt(signed)) {
 		try {
@@ -97,7 +106,7 @@ function fromApi(
 		valid: result.valid,
 		payload,
 		kind: isJwt(signed) ? 'jwt' : 'xml',
-		country: CLIENT_COUNTRIES.find((c) => c === country),
+		country: BROWSER_COUNTRIES.find((c) => c === country),
 		documentId: result.document_id || null,
 		documentType: result.document_type || null,
 	}
@@ -118,15 +127,17 @@ function Verify() {
 	const [certificate, setCertificate] = React.useState('')
 	const [organizationId, setOrganizationId] = React.useState('')
 	const [environment, setEnvironment] = React.useState<Environment>('test')
-	const [result, setResult] = React.useState<ClientVerifyResult | null>(null)
+	const [result, setResult] = React.useState<BrowserVerifyResult | null>(null)
 	const file = React.useRef<HTMLInputElement>(null)
 	const organization =
 		usable.find((o) => o.id === organizationId) ?? usable[0] ?? null
 	const jwt = isJwt(signed)
-	const needsCertificate = mode === 'browser' && jwt && !certificate.trim()
+	const carried = carriesCertificate(signed)
+	const needsCertificate =
+		mode === 'browser' && jwt && !carried && !certificate.trim()
 
 	const verify = useMutation({
-		mutationFn: async (): Promise<ClientVerifyResult> => {
+		mutationFn: async (): Promise<BrowserVerifyResult> => {
 			if (mode === 'api' && organization) {
 				const answer = await api.verify(
 					organization.id,
@@ -136,7 +147,7 @@ function Verify() {
 				return fromApi(answer, signed, organization.country)
 			}
 			try {
-				return await verifySignatureClient(
+				return await verifyInBrowser(
 					signed.trim(),
 					certificate.trim() || undefined
 				)
@@ -255,7 +266,7 @@ function Verify() {
 							help={
 								mode === 'api'
 									? 'El JWT de El Salvador u Honduras, o el XML firmado de los demás países que firma Sello Sign.'
-									: 'Un JWT de El Salvador o el XML firmado de Costa Rica, Guatemala, Panamá o República Dominicana.'
+									: 'Un JWT de El Salvador u Honduras, o el XML firmado de Costa Rica, Guatemala, Panamá o República Dominicana.'
 							}
 						>
 							<Textarea
@@ -276,9 +287,11 @@ function Verify() {
 								label="Certificado"
 								htmlFor="certificate"
 								help={
-									jwt
-										? 'Un JWT de El Salvador no lleva el certificado: pegue el del emisor (.crt del MH, .pem o .cer) o súbalo.'
-										: 'Opcional: un XML firmado lleva el certificado dentro de la firma.'
+									carried
+										? 'Opcional: un JWT de Honduras lleva el certificado dentro. Con el del emisor (.pem), se comprueba además que sea el suyo.'
+										: jwt
+											? 'Un JWT de El Salvador no lleva el certificado: pegue el del emisor (.crt del MH, .pem o .cer) o súbalo.'
+											: 'Opcional: un XML firmado lleva el certificado dentro de la firma.'
 								}
 								aside={
 									<Button
@@ -365,7 +378,7 @@ function Verify() {
 /** The verifier's error when a reference's digest doesn't match. */
 const ALTERED = 'XML digest mismatch'
 
-function Result({ result }: { result: ClientVerifyResult }) {
+function Result({ result }: { result: BrowserVerifyResult }) {
 	// A digest that doesn't match is an answer, not a failure to read: the
 	// document changed after it was signed.
 	const altered = result.error === ALTERED
@@ -408,7 +421,11 @@ function Result({ result }: { result: ClientVerifyResult }) {
 			? [
 					[
 						'Formato',
-						result.kind === 'jwt' ? 'JWS (JWT RS512)' : 'XML firmado',
+						result.kind === 'xml'
+							? 'XML firmado'
+							: result.country === 'HN'
+								? 'JWS (RS256)'
+								: 'JWS (JWT RS512)',
 					] as [string, React.ReactNode],
 				]
 			: []),

@@ -135,6 +135,12 @@ atrás, en [`docs/deploy.md`](../../docs/deploy.md).
 - `src/lib/verify-client.ts`: el verificador de firmas que corre en el
   navegador, copia exacta del de `../sign-old` (y del de `sello.tax/sign/verify`):
   no se edita aquí ni pasa por Prettier.
+- `src/lib/verify-browser.ts`: el que usa «Verificar una firma» en el
+  navegador. Verifica Honduras (un JWS `RS256` con su certificado en `x5c`:
+  la Factura, las notas de crédito y de débito y la anulación), provisional
+  hasta los protocolos de la SAR, y deja los demás países a
+  `verify-client.ts`. Honduras va aparte para que esa copia siga exacta: el
+  sitio de Sello no la muestra.
 - `src/styles/cards.css` y `src/components/table-cards.tsx`: en el móvil, una
   tabla larga como tarjetas; cada celda dice su columna en `data-label`, la
   del título va sin él y la de las acciones con `data-actions`.

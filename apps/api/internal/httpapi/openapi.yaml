@@ -69,7 +69,9 @@ paths:
                 El DTE de El Salvador o, donde la instalación lo ofrece, el
                 documento de Honduras (provisional hasta los protocolos de la
                 SAR: un objeto JSON, que se firma entero como un JWS RS256
-                con el certificado en `x5c`).
+                con el certificado en `x5c`; la Factura, la Nota de crédito,
+                la Nota de débito o la anulación, cuyo `document_id` es su
+                `codigoAnulacion` y cuyo `document_type`, `ANULACION`).
           application/xml:
             schema:
               type: string

@@ -195,6 +195,9 @@ func read(t testing.TB, path string) []byte {
 
 // Expect tunes Run for a country.
 type Expect struct {
+	// Material signs and verifies the vectors instead of the fixture's: a
+	// country whose certificate has to say more than the fixture's does.
+	Material *signing.Material
 	// Fixed are the cases where the TypeScript signer was wrong (its own
 	// verify rejected what it signed), by name, with why: the Go signature
 	// must differ from it, and verify where it did not.
@@ -227,6 +230,9 @@ func (e Expect) check(t *testing.T, name string, signed []byte) error {
 func Run(t *testing.T, country signing.Country, cc string, e Expect) {
 	m := Load(t, cc)
 	material := Material(t)
+	if e.Material != nil {
+		material = *e.Material
+	}
 	tampered := 0
 	defer func() {
 		if e.Tamper[0] != "" && tampered == 0 {

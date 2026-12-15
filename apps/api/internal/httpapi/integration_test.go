@@ -339,6 +339,11 @@ func TestHonduras(t *testing.T) {
 		t.Fatalf("signed: %v", signed)
 	}
 	h.expect(h.do("POST", "/signatures", key, `{"emisor":{"rtn":"08011999654321"}}`, "X-Organization-Id", org), 422, "invalid-document")
+	// An annulment, by the same request.
+	annulment := h.expect(h.do("POST", "/signatures", key, hnAnnulment, "X-Organization-Id", org), 200).json(t)
+	if str(annulment, "document_id") != "7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37" || str(annulment, "document_type") != "ANULACION" {
+		t.Fatalf("annulment: %v", annulment)
+	}
 
 	v := h.expect(h.do("POST", "/verifications", key, map[string]any{"signature": str(signed, "signature")}, "X-Organization-Id", org), 200).json(t)
 	if v["valid"] != true || str(v, "document") != hnFactura || str(v, "document_id") != str(signed, "document_id") {

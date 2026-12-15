@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "ambiente": "00",
+  "tipo": "ANULACION",
+  "codigoAnulacion": "7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37",
+  "fechaAnulacion": "2026-12-14T15:45:00-06:00",
+  "emisor": {
+    "rtn": "08011999123456",
+    "nombre": "Café & Compañía, S. de R.L."
+  },
+  "documentoAnulado": {
+    "tipoDocumento": "01",
+    "numero": "000-001-01-00000124",
+    "cai": "35A1B2-C3D4E5-F6A7B8-C9D0E1-F2A3B4-C5",
+    "caee": "5042026121408011999123456000001010000012412345678",
+    "fechaEmision": "2026-12-14T10:30:00-06:00"
+  }
+}

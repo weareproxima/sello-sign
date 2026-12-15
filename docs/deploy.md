@@ -91,9 +91,10 @@ la variable los reemplaza a todos:
 SIGN_COUNTRIES=SV,DO,CR,PA,GT,HN
 ```
 
-En la nube va así, para que la plataforma de Sello emita la Factura de
-Honduras en su ambiente de prueba contra su fisco falso
-(`../sello/docs/honduras-plan.md`, fase 5):
+En la nube va así, para que la plataforma de Sello emita los documentos de
+Honduras —la Factura y, desde la fase 6, las notas de crédito y de débito y la
+anulación— en su ambiente de prueba contra su fisco falso
+(`../sello/docs/honduras-plan.md`):
 
 1. `HN` en `SIGN_COUNTRIES`: desde el 2026-12-14, el valor por defecto de
    `apps/api/compose.dokploy.yml` ya lo nombra (`SV,DO,CR,PA,GT,HN`), así que
@@ -114,6 +115,10 @@ Honduras en su ambiente de prueba contra su fisco falso
    desarrollo: `go run ./tools/devcert -hn <RTN>` en `../sello/apps/api`).
    Firma con `POST /signatures`, `Content-Type: application/json` y su clave
    de prueba (`SIGN_API_KEY_TEST`).
+4. La fase 6 no pide nada más que desplegar el API, también antes que la
+   plataforma que anula: un API anterior firma igual una anulación, pero no
+   la reconoce, y el registro de firmas la guarda con un identificador al
+   azar y sin tipo.
 
 `SIGN_COUNTRIES` vale para los dos ambientes: Sign no limita Honduras a las
 claves de prueba; que se emita solo en prueba lo decide la plataforma

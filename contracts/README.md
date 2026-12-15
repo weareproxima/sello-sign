@@ -64,9 +64,13 @@ firmar de prueba desde el panel.
   un objeto JSON («Sello provisional v1»), que se firma entero, sin sus
   espacios (`json.Compact`), como un JWS compacto con la cabecera
   `{"alg":"RS256","typ":"JOSE","x5c":["<el certificado en base64>"]}`.
-  `document_id` es su `caee` (o, sin él, uno al azar, como en los demás
-  países) y `document_type`, su `tipoDocumento`; si los trae, `ambiente`
-  tiene que ser `"00"` o `"01"` y `emisor.rtn`, el RTN del certificado
+  Firma la Factura (`tipoDocumento` `"01"`), la Nota de crédito (`"06"`), la
+  Nota de débito (`"07"`) y el Documento Electrónico de Anulación, todos con
+  la misma petición: la anulación se reconoce por su `tipo`, `"ANULACION"`.
+  `document_id` es el `caee` del documento (o, sin él, uno al azar, como en
+  los demás países) y `document_type`, su `tipoDocumento`; de una anulación,
+  su `codigoAnulacion` y `"ANULACION"`. Si los trae, `ambiente` tiene que ser
+  `"00"` o `"01"` y `emisor.rtn`, el RTN del certificado
   (`422 invalid-document` si no). Su certificado es un `.p12` con su PIN
   cuyo sujeto lleva en `serialNumber` el RTN de la organización, los 14
   dígitos y nada más. Verificar pide esa cabecera, con un certificado de la

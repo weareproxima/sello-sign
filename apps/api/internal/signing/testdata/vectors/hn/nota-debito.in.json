@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "ambiente": "00",
+  "tipoDocumento": "07",
+  "numero": "000-001-07-00000003",
+  "cai": "35A1B2-C3D4E5-F6A7B8-C9D0E1-F2A3B4-C5",
+  "rangoAutorizado": {
+    "desde": "000-001-07-00000001",
+    "hasta": "000-001-07-00005000"
+  },
+  "fechaLimiteEmision": "2027-06-30",
+  "caee": "5042026121408011999123456000001070000000312345678",
+  "fechaEmision": "2026-12-14T10:30:00-06:00",
+  "moneda": "HNL",
+  "emisor": {
+    "rtn": "08011999123456",
+    "nombre": "Café & Compañía, S. de R.L.",
+    "establecimiento": "000",
+    "puntoEmision": "001",
+    "direccion": {
+      "departamento": "08",
+      "municipio": "0801",
+      "complemento": "Col. Palmira, Avenida República de Panamá"
+    }
+  },
+  "receptor": {
+    "nombre": "Distribuidora Ñandú",
+    "rtn": "05011985012345"
+  },
+  "exoneracion": null,
+  "detalle": [
+    {
+      "linea": 1,
+      "descripcion": "Flete no facturado",
+      "cantidad": "1",
+      "precioUnitario": "100.00",
+      "descuento": "0.00",
+      "isv": "15",
+      "importe": "100.00"
+    }
+  ],
+  "resumen": {
+    "importeExonerado": "0.00",
+    "importeExento": "0.00",
+    "importeGravado15": "100.00",
+    "importeGravado18": "0.00",
+    "descuentos": "0.00",
+    "isv15": "15.00",
+    "isv18": "0.00",
+    "total": "115.00",
+    "totalLetras": "CIENTO QUINCE LEMPIRAS CON 00/100"
+  },
+  "documentoReferencia": {
+    "tipoDocumento": "01",
+    "numero": "000-001-01-00000042",
+    "cai": "A1B2C3-D4E5F6-A7B8C9-D0E1F2-A3B4C5-D6",
+    "caee": null,
+    "fechaEmision": "2026-11-03"
+  },
+  "motivo": "Flete que la factura no incluyó"
+}

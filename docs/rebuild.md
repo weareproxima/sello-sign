@@ -318,15 +318,22 @@ fijarán los protocolos tecnológicos de la SAR, que no están publicados. Su
 identificador tributario es el RTN (14 dígitos).
 
 Mientras tanto, Sign firma con lo que decidió Sello para que la plataforma
-emita la Factura en su ambiente de prueba, contra un fisco falso («Lo
-provisional de las fases 4 y 5» de `../sello/docs/honduras-plan.md`). Todo
-lo provisional está en un solo archivo, `countries/hn/provisional.go`, y
-cambiarlo por lo de la SAR es cambiar ese archivo:
+emita y anule en su ambiente de prueba, contra un fisco falso («Lo
+provisional de las fases 4 y 5» y «de la fase 6» de
+`../sello/docs/honduras-plan.md`). Todo lo provisional está en un solo
+archivo, `countries/hn/provisional.go` (y su verificación en el navegador, en
+`apps/panel/src/lib/verify-browser.ts`), y cambiarlo por lo de la SAR es
+cambiar ese archivo:
 
-- **El documento** («Sello provisional v1»): un objeto JSON plano, como
-  `application/json`; XML no (`415`). Se firma entero, sin sus espacios
-  (`json.Compact`: las claves en su orden, y sus textos y números byte a
-  byte como llegaron), sin el BOM si lo trae.
+- **Los documentos** («Sello provisional v1»): la Factura (`tipoDocumento`
+  `"01"`) y, desde la fase 6, la Nota de crédito (`"06"`), la Nota de débito
+  (`"07"`) —la forma de la Factura, con `documentoReferencia` y `motivo`— y
+  el Documento Electrónico de Anulación, que se reconoce por su `tipo`,
+  `"ANULACION"`. Los cuatro llegan por la misma petición, como un DTE y su
+  invalidación en El Salvador: nada fuera del documento dice cuál es. Cada
+  uno es un objeto JSON plano, como `application/json`; XML no (`415`). Se
+  firma entero, sin sus espacios (`json.Compact`: las claves en su orden, y
+  sus textos y números byte a byte como llegaron), sin el BOM si lo trae.
 - **La firma:** un JWS compacto con `RS256` (`internal/signing/jws`), con la
   cabecera, tal cual,
   `{"alg":"RS256","typ":"JOSE","x5c":["<el DER del certificado en base64>"]}`:
@@ -343,9 +350,13 @@ cambiarlo por lo de la SAR es cambiar ese archivo:
 - **Lo que Sign lee del documento:** `caee` (el identificador:
   `document_id`, o uno al azar si no lo trae, como en los demás países),
   `tipoDocumento` (`document_type`), `numero`, `emisor.rtn`, `fechaEmision`
-  y `ambiente`. Cada uno, si está, tiene que ser un texto; `ambiente`,
-  `"00"` (prueba) o `"01"` (producción), y `emisor.rtn`, sin separadores, el
-  RTN del certificado. Si no, `422 invalid-document`. El API responde y
+  y `ambiente`; de una nota, los suyos, no los de `documentoReferencia`. De
+  una anulación, `codigoAnulacion` (`document_id`, con la misma regla), su
+  `tipo` (`document_type`: `ANULACION`; la invalidación de El Salvador, que
+  no trae `tipoDte`, lo deja vacío), `documentoAnulado.caee`, `emisor.rtn`,
+  `fechaAnulacion` y `ambiente`. Cada uno, si está, tiene que ser un texto;
+  `ambiente`, `"00"` (prueba) o `"01"` (producción), y `emisor.rtn`, sin
+  separadores, el RTN del certificado. Si no, `422 invalid-document`. El API responde y
   registra, como de todos los países, solo `document_id` y `document_type`.
   El ambiente del documento no se compara con el de la clave: un `Country`
   no lo conoce; la plataforma emite Honduras solo en prueba.
@@ -359,24 +370,27 @@ cambiarlo por lo de la SAR es cambiar ese archivo:
 organización de Honduras responde `409 country-not-enabled`) ni en
 `OFFERED_COUNTRIES` del panel; una instalación lo activa con
 `SIGN_COUNTRIES` (`docs/deploy.md`). El panel lo nombra (`COUNTRIES.HN`, con
-el RTN), firma sus documentos como JSON (`documentFormat`) y los verifica
-«En Sello Sign»; el verificador «En su navegador», copia exacta del de
-`../sign-old`, no lo conoce. El servidor MCP dice que se firma de forma
-provisional y solo donde se ofrece.
+el RTN), firma sus documentos como JSON (`documentFormat`) y los verifica de
+las dos maneras («Panel», «Verificar una firma»). El servidor MCP dice que se
+firma de forma provisional y solo donde se ofrece.
 
-Pendiente: los protocolos de la SAR (y, con ellos, sus vectores, `HN` en
-`DefaultCountries` con `config_test.go` y en `OFFERED_COUNTRIES`, y el
-verificador del panel y su copia en `/sign/verify` del landing de Sello).
+Pendiente: los protocolos de la SAR (y, con ellos, vectores de sus ejemplos,
+`HN` en `DefaultCountries` con `config_test.go` y en `OFFERED_COUNTRIES`, y
+Honduras en `/sign/verify` del landing de Sello, que no la muestra).
 
 Pruebas: `internal/signing/jws`, `internal/signing/countries/hn` (el
 certificado —`.p12` moderno y antiguo, PEM, otro RTN, un `serialNumber` que
 no es un RTN, un PIN equivocado, una clave de 1024 bits—, la cabecera y el
-contenido exactos, los metadatos, lo que rechaza al firmar y al verificar),
+contenido exactos, los metadatos, lo que rechaza al firmar y al verificar, y
+los vectores de `testdata/vectors/hn` —la Factura, las dos notas y la
+anulación—, que firma `tools/vectors/hn.ts` con `node:crypto` y Go repite byte
+a byte),
 `TestRegistry` y `TestHonduras` de `internal/signing/countries`,
 `TestHondurasSigner` de `internal/httpapi` (el `Signer` con el registro
 real, sin base) y, con `POSTGRES_TEST_URL`, `TestHonduras` de
 `internal/httpapi` (subir, firmar y verificar por HTTP); y
-`src/lib/countries.test.ts` del panel.
+`src/lib/countries.test.ts` y `src/lib/verify-browser.test.ts` del panel (este,
+con los mismos vectores).
 
 ### Panel
 
@@ -513,11 +527,18 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
   ambiente, y el API verifica con su certificado activo
   (`POST /verifications` con el token, desde el 2026-11-20), en memoria y sin
   guardar nada; así un JWS de El Salvador ya no pide pegar el certificado.
-  **En su navegador**, sin enviar nada: el verificador del sitio de Sello
-  (`sello.tax/sign/verify`), que es una copia exacta del de `../sign-old`
+  **En su navegador**, sin enviar nada (`src/lib/verify-browser.ts`): el
+  verificador del sitio de Sello (`sello.tax/sign/verify`), que es una copia
+  exacta del de `../sign-old`
   (`src/lib/verify-client.ts`, fuera de Prettier; `verify-client.test.ts`
   compara las dos copias si `../sign-old` está al lado); ahí un JWS de El
-  Salvador pide el certificado del emisor (pegado o subido).
+  Salvador pide el certificado del emisor (pegado o subido). Honduras, que el
+  sitio no muestra, la verifica `verify-browser.ts` (2026-12-14): un JWS
+  `RS256` con el certificado en `x5c`, sin `crit`; dice el identificador y el
+  tipo de la Factura, de las dos notas y de la anulación, como el API. No
+  pide el certificado: con el del `x5c`, la firma dice que el documento no
+  cambió desde que lo firmó ese certificado, no de quién es (como en los
+  países XML); si se pega el del emisor, tiene que ser de la misma clave.
 - **Exportar los datos** (2026-11-20): en «General», para quien administra
   el espacio, «Exportar los datos» descarga el JSON de
   `GET /workspaces/{w}/export` (`lib/download.ts`; el proxy de `/api/sign`

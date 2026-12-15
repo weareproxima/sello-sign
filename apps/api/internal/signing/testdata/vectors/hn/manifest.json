@@ -1,0 +1,56 @@
+{
+	"country": "HN",
+	"generated_by": "tools/vectors/hn.ts",
+	"now": "2026-12-14T22:00:00.000Z",
+	"key": "../../key.pem",
+	"certificate": "cert.pem",
+	"cases": [
+		{
+			"name": "factura",
+			"content_type": "application/json",
+			"input": "factura.in.json",
+			"output": "factura.out.jws",
+			"document_id": "5042026121408011999123456000001010000012412345678",
+			"document_type": "01",
+			"self_verified": true,
+			"random": "",
+			"random_calls": []
+		},
+		{
+			"name": "nota-credito",
+			"note": "the document_id is the note's own caee, not that of the Factura it modifies",
+			"content_type": "application/json",
+			"input": "nota-credito.in.json",
+			"output": "nota-credito.out.jws",
+			"document_id": "5042026121408011999123456000001060000000712345678",
+			"document_type": "06",
+			"self_verified": true,
+			"random": "",
+			"random_calls": []
+		},
+		{
+			"name": "nota-debito",
+			"note": "of a Factura on paper: the caee of its documentoReferencia is null",
+			"content_type": "application/json",
+			"input": "nota-debito.in.json",
+			"output": "nota-debito.out.jws",
+			"document_id": "5042026121408011999123456000001070000000312345678",
+			"document_type": "07",
+			"self_verified": true,
+			"random": "",
+			"random_calls": []
+		},
+		{
+			"name": "anulacion",
+			"note": "told by its tipo: the document_id is its codigoAnulacion, and the caee and tipoDocumento are those of the annulled document",
+			"content_type": "application/json",
+			"input": "anulacion.in.json",
+			"output": "anulacion.out.jws",
+			"document_id": "7D0C2E5A-91B4-4F3E-8A6D-2C5B1E0F9A37",
+			"document_type": "ANULACION",
+			"self_verified": true,
+			"random": "",
+			"random_calls": []
+		}
+	]
+}

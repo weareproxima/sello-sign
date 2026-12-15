@@ -33,8 +33,10 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
     `signing.NotImplemented`, que responde `501 country-not-implemented`;
     hoy no hay ninguno). Honduras (`hn`) firma con lo provisional de Sello,
     todo en `countries/hn/provisional.go`: cuando la SAR publique sus
-    protocolos, se cambia ese archivo. `testdata/vectors/<cc>`, las firmas de
-    referencia de `../sign-old`.
+    protocolos, se cambia ese archivo (y con él,
+    `apps/panel/src/lib/verify-browser.ts`, que la verifica en el
+    navegador). `testdata/vectors/<cc>`, las firmas de referencia de
+    `../sign-old` y, las de Honduras, de `tools/vectors/hn.ts`.
   - `internal/config` (el entorno), `internal/model` (roles, scopes,
     ambientes, el alcance de un espacio sobre una organización),
     `internal/auth` (las claves y el token del panel), `internal/secrets`
@@ -64,7 +66,8 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
 - `tools/vectors`: genera las firmas de referencia con los firmadores de TS de
   `../sign-old`, con la hora y el azar fijos
   (`cd tools/vectors && bun run gen.ts [países]`; dos corridas dan los mismos
-  bytes). Ver su `README.md`.
+  bytes) y, las de Honduras, que `../sign-old` no firma, con `node:crypto`
+  (`bun run hn.ts`). Ver su `README.md`.
 - `packages/`: lo que compartan las superficies TS.
 
 ## Cómo se levanta

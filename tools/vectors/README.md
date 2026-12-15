@@ -47,6 +47,27 @@ resultado).
 
 Las pruebas de Go los leen con `internal/signing/signingtest` (`Load`, `Run`).
 
+## Honduras
+
+`../sign-old` nunca firmó Honduras, así que sus vectores no salen de `gen.ts`
+sino de `hn.ts` (`bun run hn.ts`), que firma con `node:crypto` lo que decidió
+Sello, provisional hasta los protocolos de la SAR (`docs/rebuild.md`,
+«Honduras»): la Factura, la Nota de crédito, la Nota de débito (de una factura
+de papel) y la anulación, sin nada de Go. Los leen el firmador de Go, que tiene
+que dar los mismos bytes, y el verificador del panel
+(`apps/panel/src/lib/verify-browser.test.ts`).
+
+Usa la misma `key.pem`, pero su propio certificado, `vectors/hn/cert.pem`, porque
+el de Honduras lleva el RTN en el `serialNumber` de su sujeto. `hn.ts` lo lee y
+no lo escribe; se hizo una vez, desde `testdata/`, con OpenSSL 3.4 o posterior:
+
+```sh
+openssl req -x509 -new -sha256 -key key.pem \
+  -subj "/C=HN/O=Pruebas/CN=EMPRESA DE PRUEBA/serialNumber=08011999123456" \
+  -not_before 20260101000000Z -not_after 20310101000000Z \
+  -set_serial 0x57E1C2BCB5F78CB05CED90D5BB246B40 -out vectors/hn/cert.pem
+```
+
 ## Un país
 
 Cada país es un archivo, `countries/<cc>.ts`, que exporta su configuración

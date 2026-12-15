@@ -12,7 +12,9 @@
 // Today: a compact JWS with RS256 over the whole JSON (the jws package, El
 // Salvador's skeleton), with the signing certificate in the header's x5c;
 // the certificate, a .p12 with its PIN (or a PEM with its key), whose
-// subject's serialNumber is the organization's RTN.
+// subject's serialNumber is the organization's RTN. What it signs: the
+// Factura, the Nota de crédito, the Nota de débito and the Documento
+// Electrónico de Anulación, all of them by the same request.
 package hn
 
 import (
@@ -51,7 +53,8 @@ func (country) ParseCertificate(u signing.Upload) (signing.Material, signing.Cer
 
 // Sign signs a document as a compact JWS: the provisional header with the
 // certificate, and the document as its payload. Its identifier is the
-// caee, or, as in every country, a random one when it has none.
+// caee, or an annulment's codigoAnulacion, or, as in every country, a
+// random one when it has none.
 func (country) Sign(m signing.Material, body []byte, ct string, o signing.Options) (signing.Signed, error) {
 	if err := jws.CheckKey(m.Key, algorithm); err != nil {
 		return signing.Signed{}, err
