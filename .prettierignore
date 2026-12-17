@@ -4,3 +4,10 @@ apps/api/internal/**/testdata
 .wrangler
 # A byte-for-byte copy of ../sign-old/src/lib/crypto/verify-client.ts (verify-client.test.ts)
 apps/panel/src/lib/verify-client.ts
+# The SDKs' build output and caches (sdks/.gitignore)
+sdks/rust/target
+sdks/python/.venv
+.mypy_cache
+sdks/dotnet/**/bin
+sdks/dotnet/**/obj
+sdks/dotnet/**/TestResults

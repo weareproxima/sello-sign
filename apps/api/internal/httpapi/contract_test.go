@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,4 +60,53 @@ func routesSource(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// Every problem type the routes answer is in Problem.type's
+// x-extensible-enum, which the SDKs make into constants, and every one
+// listed is answered.
+func TestProblemTypesAreTheContracts(t *testing.T) {
+	answered := map[string]bool{}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := regexp.MustCompile(`problem\(http\.Status\w+, "([a-z0-9-]+)"`)
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range call.FindAllStringSubmatch(string(b), -1) {
+			answered[m[1]] = true
+		}
+	}
+	listed := map[string]bool{}
+	in := false
+	for _, line := range strings.Split(string(openapiYAML), "\n") {
+		switch {
+		case strings.TrimSpace(line) == "x-extensible-enum:" && strings.HasPrefix(line, "          x-"):
+			in = true
+		case in && strings.HasPrefix(line, "            - "):
+			listed[strings.TrimPrefix(line, "            - ")] = true
+		case in:
+			in = false
+		}
+	}
+	if len(listed) == 0 {
+		t.Fatal("no x-extensible-enum in Problem.type")
+	}
+	for slug := range answered {
+		if !listed[slug] {
+			t.Errorf("%s is answered but not in Problem.type's x-extensible-enum", slug)
+		}
+	}
+	for slug := range listed {
+		if !answered[slug] {
+			t.Errorf("%s is in Problem.type's x-extensible-enum but nothing answers it", slug)
+		}
+	}
 }

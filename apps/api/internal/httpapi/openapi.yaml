@@ -47,6 +47,7 @@ paths:
     post:
       tags: [Firma]
       operationId: sign
+      x-scalar-method: signatures.sign
       summary: Firmar un documento
       description: |
         Firma el documento tal cual llega con el certificado activo del
@@ -117,6 +118,7 @@ paths:
     post:
       tags: [Firma]
       operationId: verify
+      x-scalar-method: verifications.verify
       summary: Verificar una firma
       description: |
         Verifica una firma con el certificado activo de la organización en un
@@ -332,6 +334,7 @@ paths:
     get:
       tags: [Espacios]
       operationId: getWorkspace
+      x-scalar-method: workspaces.retrieve
       summary: Un espacio
       responses:
         '200':
@@ -786,6 +789,7 @@ paths:
     get:
       tags: [Espacios]
       operationId: getUsage
+      x-scalar-method: workspaces.retrieveUsage
       summary: Lo que firmó el espacio, por mes y ambiente
       description: Lo que firmaron las claves y las personas del espacio, también con organizaciones delegadas. Pide `logs:read`.
       parameters:
@@ -812,6 +816,7 @@ paths:
     get:
       tags: [Organizaciones]
       operationId: listOrganizations
+      x-scalar-method: organizations.list
       summary: Las organizaciones del espacio y las que tiene delegadas
       description: Pide `organizations:read`. Una clave de una sola organización ve solo esa.
       parameters:
@@ -838,6 +843,7 @@ paths:
     post:
       tags: [Organizaciones]
       operationId: createOrganization
+      x-scalar-method: organizations.create
       summary: Crear una organización
       description: |
         Pide `organizations:write`. Idempotente por espacio, país y NIT (sin
@@ -885,6 +891,7 @@ paths:
     get:
       tags: [Organizaciones]
       operationId: getOrganization
+      x-scalar-method: organizations.retrieve
       summary: Una organización
       responses:
         '200':
@@ -896,6 +903,7 @@ paths:
     patch:
       tags: [Organizaciones]
       operationId: updateOrganization
+      x-scalar-method: organizations.update
       summary: Cambiar una organización
       description: Solo su dueño, con `organizations:write`. El país y el NIT no cambian.
       requestBody:
@@ -921,6 +929,7 @@ paths:
     delete:
       tags: [Organizaciones]
       operationId: deleteOrganization
+      x-scalar-method: organizations.delete
       summary: Borrar una organización
       description: Solo su dueño. Con delegaciones vivas, `409 organization-has-delegations`.
       responses:
@@ -973,6 +982,7 @@ paths:
     get:
       tags: [Certificados]
       operationId: listCertificates
+      x-scalar-method: certificates.list
       summary: Los certificados de una organización
       description: Pide `certificates:read` y, si la organización está delegada, que la delegación lo dé.
       responses:
@@ -993,6 +1003,7 @@ paths:
     post:
       tags: [Certificados]
       operationId: uploadCertificate
+      x-scalar-method: certificates.upload
       summary: Subir un certificado
       description: |
         Pide `certificates:write` y, si la organización está delegada, que la
@@ -1044,6 +1055,7 @@ paths:
     patch:
       tags: [Certificados]
       operationId: updateCertificate
+      x-scalar-method: certificates.update
       summary: Activar o desactivar un certificado
       requestBody:
         required: true
@@ -1065,6 +1077,7 @@ paths:
     delete:
       tags: [Certificados]
       operationId: deleteCertificate
+      x-scalar-method: certificates.delete
       summary: Borrar un certificado
       responses:
         '204': { description: Borrado. }
@@ -1078,6 +1091,7 @@ paths:
     get:
       tags: [Delegaciones]
       operationId: listDelegations
+      x-scalar-method: delegations.list
       summary: Las delegaciones de una organización
       description: Solo su dueño, con `delegations:read`.
       responses:
@@ -1098,6 +1112,7 @@ paths:
     post:
       tags: [Delegaciones]
       operationId: createDelegation
+      x-scalar-method: delegations.create
       summary: Delegar una organización a otro espacio
       description: Solo su dueño, con `delegations:write`. Una por espacio (`409 delegation-exists`).
       requestBody:
@@ -1134,6 +1149,7 @@ paths:
     delete:
       tags: [Delegaciones]
       operationId: deleteDelegation
+      x-scalar-method: delegations.delete
       summary: Quitar una delegación
       description: |
         Con `delegations:write`. El dueño quita las que no están bloqueadas
@@ -1235,6 +1251,7 @@ paths:
     get:
       tags: [Claves]
       operationId: listApiKeys
+      x-scalar-method: apiKeys.list
       summary: Las claves del espacio
       description: Pide `keys:read`. Las revocadas no se listan.
       parameters:
@@ -1258,6 +1275,7 @@ paths:
     post:
       tags: [Claves]
       operationId: createApiKey
+      x-scalar-method: apiKeys.create
       summary: Crear una clave
       description: |
         Pide `keys:write`. Una clave que crea otra no le da más de lo que
@@ -1309,6 +1327,7 @@ paths:
     delete:
       tags: [Claves]
       operationId: revokeApiKey
+      x-scalar-method: apiKeys.revoke
       summary: Revocar una clave
       responses:
         '204': { description: Revocada. }
@@ -1321,6 +1340,7 @@ paths:
     get:
       tags: [Registro]
       operationId: listSignatures
+      x-scalar-method: signatures.list
       summary: El registro de firmas
       description: |
         Lo que firmó el espacio y, para sus organizaciones, lo que firmó con
@@ -1370,6 +1390,7 @@ paths:
     get:
       tags: [Registro]
       operationId: getSignature
+      x-scalar-method: signatures.retrieve
       summary: Una firma del registro
       responses:
         '200':
@@ -1686,31 +1707,69 @@ components:
         type:
           type: string
           description: |
-            Un slug estable: `unauthorized`, `forbidden`, `not-found`,
-            `invalid-request`, `workspace-not-found`,
-            `organization-not-found`, `organization-required`,
-            `organization-ambiguous`, `organization-exists`,
-            `organization-has-delegations`, `organization-not-claimable`,
-            `not-organization-owner`, `sello-workspace-linked`,
-            `organization-mismatch`,
-            `certificate-not-found`, `certificate-not-active`,
-            `certificate-expired`, `certificate-tax-id-mismatch`,
-            `invalid-certificate`, `delegation-not-found`,
-            `delegation-exists`, `delegation-locked`, `api-key-not-found`,
-            `signature-not-found`, `country-not-enabled`,
-            `country-not-implemented`, `unsupported-content-type`,
-            `invalid-document`, `payload-too-large`, `workspace-closed`,
-            `workspace-full`, `ask-admin`, `sello-organization-unknown`,
-            `sello-organization-closed`, `billing-unavailable`,
-            `member-not-found`, `members-managed-by-sello`,
-            `already-member`, `last-owner`, `invitation-not-found`,
-            `invitation-exists`, `invitation-expired`, `invitation-used`,
-            `invitation-email-mismatch`, `rate-limited`,
-            `monthly-limit-reached`, `organization-limit-reached`,
-            `account-has-workspaces`, `confirmation-mismatch`,
-            `workspace-has-delegations`, `platform-workspace`,
-            `workspace-managed-by-sello`, `not-cloud`, `not-self-hosted`,
-            `internal`.
+            Un slug estable, uno de los de abajo (`x-extensible-enum`: la
+            lista crece, y quien la lee acepta uno que no conoce). Los SDK
+            hacen de cada uno una constante.
+          x-extensible-enum:
+            - unauthorized
+            - token-expired
+            - forbidden
+            - not-found
+            - method-not-allowed
+            - invalid-request
+            - workspace-not-found
+            - organization-not-found
+            - organization-required
+            - organization-ambiguous
+            - organization-exists
+            - organization-has-delegations
+            - organization-not-claimable
+            - not-organization-owner
+            - sello-workspace-linked
+            - organization-mismatch
+            - certificate-not-found
+            - certificate-not-active
+            - certificate-expired
+            - certificate-tax-id-mismatch
+            - invalid-certificate
+            - delegation-not-found
+            - delegation-exists
+            - delegation-locked
+            - api-key-not-found
+            - signature-not-found
+            - country-not-enabled
+            - country-not-implemented
+            - unsupported-content-type
+            - invalid-document
+            - payload-too-large
+            - workspace-closed
+            - workspace-full
+            - ask-admin
+            - sello-organization-unknown
+            - sello-organization-closed
+            - billing-unavailable
+            - member-not-found
+            - members-managed-by-sello
+            - already-member
+            - last-owner
+            - invitation-not-found
+            - invitation-exists
+            - invitation-expired
+            - invitation-used
+            - invitation-email-mismatch
+            - rate-limited
+            - monthly-limit-reached
+            - organization-limit-reached
+            - account-has-workspaces
+            - confirmation-mismatch
+            - workspace-has-delegations
+            - platform-workspace
+            - workspace-managed-by-sello
+            - not-cloud
+            - not-self-hosted
+            - panel-keys-unavailable
+            - unavailable
+            - internal
         title: { type: string }
         status: { type: integer }
         detail: { type: string }

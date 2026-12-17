@@ -1,0 +1,62 @@
+name: sdks
+
+# Los cinco SDK de sdks/ (MIT): que lo generado sea lo que da el contrato, y
+# las pruebas de cada lenguaje. Corre solo cuando cambian ellos o el contrato.
+
+on:
+  push:
+    branches: [main]
+    paths: [sdks/**, contracts/openapi.yaml, .github/workflows/sdks.yml]
+  pull_request:
+    paths: [sdks/**, contracts/openapi.yaml, .github/workflows/sdks.yml]
+
+jobs:
+  sdks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sdks/go/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+
+      - name: generated
+        run: |
+          bun install --frozen-lockfile
+          bun sdks/codegen/main.ts --check
+      - name: typescript
+        working-directory: sdks/typescript
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test
+          bunx tsc -p tsconfig.build.json
+      - name: go
+        working-directory: sdks/go
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+      - name: python
+        working-directory: sdks/python
+        run: |
+          python -m pip install -e . mypy
+          mypy
+          python -m unittest discover -s tests -t .
+      - name: .NET
+        working-directory: sdks/dotnet/tests/Sello.Sign.Tests
+        run: dotnet test
+      - name: rust
+        working-directory: sdks/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test

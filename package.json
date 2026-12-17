@@ -14,8 +14,8 @@
 		"typecheck": "turbo run typecheck",
 		"test": "turbo run test",
 		"lint:design": "bun run --filter panel lint:design",
-		"format": "prettier --write . && gofmt -w apps/api",
-		"format:check": "prettier --check . && test -z \"$(gofmt -l apps/api)\""
+		"format": "prettier --write . && gofmt -w apps/api sdks/go",
+		"format:check": "prettier --check . && test -z \"$(gofmt -l apps/api sdks/go)\""
 	},
 	"devDependencies": {
 		"prettier": "^3.8.3",

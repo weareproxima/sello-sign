@@ -62,6 +62,13 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
   llama al API.
 - `contracts/`: el contrato del API ([`README.md`](contracts/README.md) y
   `openapi.yaml`).
+- `sdks/`: los SDK del API para quien lo integra con una clave —TypeScript
+  (`@sello/sign`), Go, Python (`sello-sign`), .NET (`Sello.Sign`) y Rust
+  (`sello-sign`)—, con **su propia licencia, MIT** (`sdks/LICENSE`), no la
+  AGPL del resto. Sus tipos y sus métodos los genera `sdks/codegen` del
+  contrato (`x-scalar-method` y `x-extensible-enum`): un cambio del contrato
+  que toca una ruta de las claves pide `bun sdks/codegen/main.ts` en el mismo
+  cambio, o su `--check` falla. Su [`AGENTS.md`](sdks/AGENTS.md).
 - [`docs/deploy.md`](docs/deploy.md): el despliegue de la nube (el panel en Workers, el API en Dokploy, Neon), sus variables y su orden.
 - `tools/vectors`: genera las firmas de referencia con los firmadores de TS de
   `../sign-old`, con la hora y el azar fijos

@@ -10,3 +10,6 @@ solo en las instalaciones que lo activan (`SIGN_COUNTRIES`). Open source
 
 En reconstrucción: el API en Go (`apps/api`) y el panel en TanStack Start
 (`apps/panel`). Ver [`AGENTS.md`](AGENTS.md) y [`docs/rebuild.md`](docs/rebuild.md).
+
+Sus SDK, para integrarlo con una clave de API en TypeScript, Go, Python, .NET y
+Rust, están en [`sdks/`](sdks/README.md), con su propia licencia, MIT.
