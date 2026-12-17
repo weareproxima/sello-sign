@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Sello.Sign</RootNamespace>
+    <PackageId>Sello.Sign</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Sello</Authors>
+    <Description>The client of Sello Sign's API: sign and verify electronic tax documents, and manage organizations, certificates and keys, with an API key.</Description>
+    <PackageTags>sello;sello-sign;e-invoicing;facturacion-electronica;digital-signature;firma-electronica;dte;xmldsig;xades;jws</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://sello.tax/sign</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/weareproxima/sello-sign</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Sello.Sign.Tests" />
+  </ItemGroup>
+
+</Project>

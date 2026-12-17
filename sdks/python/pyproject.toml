@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sello-sign"
+version = "0.1.0"
+description = "The client of Sello Sign's API: sign and verify electronic tax documents, and manage organizations, certificates and keys, with an API key."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1"]
+keywords = ["sello", "sello-sign", "e-invoicing", "facturacion-electronica", "digital-signature", "firma-electronica", "dte", "xmldsig", "xades", "jws"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://sello.tax/sign"
+Repository = "https://github.com/weareproxima/sello-sign"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sello_sign"]
+
+[tool.mypy]
+strict = true
+files = ["src/sello_sign"]

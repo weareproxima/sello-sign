@@ -86,6 +86,10 @@ encuentro: se extienden sin romper a quien los usa.
   SAR los publique, se cambia `countries/hn/provisional.go`, se hacen sus
   vectores con sus ejemplos y entra en `DefaultCountries` y en
   `OFFERED_COUNTRIES` del panel.
+- Los SDK del API para quien integra con una clave —TypeScript, Go, Python,
+  .NET y Rust—, en `sdks/`, con su propia licencia, MIT, y generados del
+  contrato (antes se pensaron en un repositorio aparte): hechos el
+  2026-12-17, sin publicar en sus registros (`sdks/AGENTS.md`, «Publicar»).
 
 ## Estado
 
