@@ -1,9 +1,17 @@
 # El contrato del API de Sello Sign
 
-Lo comparten el API (`apps/api`), el panel (`apps/panel`) y quien integre Sign.
-Esta es su forma; `contracts/openapi.yaml` es el detalle, y lo escribe el API
-con esta misma forma. Un cambio se hace en los dos a la vez. Sin compatibilidad
-con el API de `../sign-old` (decidido el 2026-11-19), salvo donde se dice.
+Lo comparten el API (`apps/api`), el panel (`apps/panel`), los SDK
+(`sdks/`) y quien integre Sign. Esta es su forma; `contracts/openapi.yaml` es
+el detalle, y lo escribe el API con esta misma forma. Un cambio se hace en los
+dos a la vez. Sin compatibilidad con el API de `../sign-old` (decidido el
+2026-11-19), salvo donde se dice.
+
+Los SDK salen de `openapi.yaml`: cada operación que acepta una clave lleva su
+método en `x-scalar-method` (`recurso.método`: `signatures.sign`,
+`organizations.list`…), y los tipos de problema son el `x-extensible-enum` de
+`Problem.type`, que una prueba del API compara con los que responden sus rutas.
+Un cambio que toca una de esas rutas o un problema regenera los SDK
+(`bun sdks/codegen/main.ts`; `sdks/AGENTS.md`).
 
 ## Base
 
@@ -13,8 +21,8 @@ con el API de `../sign-old` (decidido el 2026-11-19), salvo donde se dice.
 - JSON en `snake_case`. Los ids son UUIDv7 en texto.
 - Errores: `application/problem+json` (RFC 9457) con `type`, `title`,
   `status` y `detail`; `type` es un slug estable
-  (`organization-not-found`, `delegation-locked`…; la lista, en
-  `openapi.yaml`). La única excepción es el `404` del empuje de billing, cuyo
+  (`organization-not-found`, `delegation-locked`…; la lista, en el
+  `x-extensible-enum` de `Problem.type` de `openapi.yaml`). La única excepción es el `404` del empuje de billing, cuyo
   `type` es la URI que billing ya reconoce (abajo).
 - Toda lista responde `{ "items": [...], "next_cursor": "…" | null }`. Las que
   crecen (organizaciones, claves, registro de firmas y registro de actividad) se paginan con
