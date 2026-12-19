@@ -487,5 +487,8 @@ que Sello solo cambie el origen:
 
 ## Salud
 
-- `GET /health` → `{ "status": "ok" }`.
+- `GET /health` → `{ "status": "ok" }`, o `503` si la base no responde: la
+  consulta en cada llamada.
+- `GET /health/live` → `{ "status": "ok" }` mientras el proceso atiende, sin
+  consultar la base: lo que pregunta la sonda del contenedor.
 - `GET /openapi.yaml`.

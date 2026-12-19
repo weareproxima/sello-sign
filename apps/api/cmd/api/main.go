@@ -8,10 +8,11 @@
 //	api member add …          make a panel user a member of a space
 //	api key create …          mint an API key and print it once
 //	api workspace limits …    set the limits of a space without a plan
-//	api health                exit 0 if this machine's server answers /health
+//	api health                exit 0 if this machine's server answers /health/live
 //
 // `api health` is the container's health check: its image has no shell nor
-// curl.
+// curl. It asks whether the process serves, not for its database: a probe
+// that queried it every 30 s would never let it suspend.
 //
 // It reads its configuration from the environment and from ./.env, whose
 // values never override the environment's.
@@ -250,8 +251,9 @@ func serve() error {
 	return nil
 }
 
-// health asks the server listening on ADDR, on this machine, for /health.
-// It reads only ADDR, so it works without the rest of the configuration.
+// health asks the server listening on ADDR, on this machine, for
+// /health/live, which doesn't touch the database (/health does). It reads
+// only ADDR, so it works without the rest of the configuration.
 func health() error {
 	addr := strings.TrimSpace(os.Getenv("ADDR"))
 	if addr == "" {
@@ -265,13 +267,13 @@ func health() error {
 		host = "127.0.0.1"
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	res, err := client.Get("http://" + net.JoinHostPort(host, port) + "/health")
+	res, err := client.Get("http://" + net.JoinHostPort(host, port) + "/health/live")
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("/health answered %d", res.StatusCode)
+		return fmt.Errorf("/health/live answered %d", res.StatusCode)
 	}
 	return nil
 }

@@ -82,6 +82,7 @@ func New(d Deps) *Server {
 func (s *Server) routes() {
 	m := s.mux
 	m.HandleFunc("GET /health", s.health)
+	m.HandleFunc("GET /health/live", s.live)
 	m.HandleFunc("GET /openapi.yaml", s.openapi)
 
 	m.HandleFunc("POST /signatures", s.authed(s.signWithKey))
@@ -149,6 +150,9 @@ func (s *Server) Handler() http.Handler {
 	return s.logRequests(s.recoverPanics(s.cors(s.mux)))
 }
 
+// health says whether the server is up with its database, which it asks on
+// every call: whoever calls it on a schedule keeps a database that suspends
+// when idle (Neon's) awake all month. The container's probe asks live.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
@@ -156,6 +160,12 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, problem(http.StatusServiceUnavailable, "unavailable", "La base de datos no responde."))
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// live says the process is serving, without touching the database: it's
+// what the container's health check asks (`api health`, every 30 s).
+func (s *Server) live(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -193,7 +203,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
-		if r.URL.Path == "/health" && sw.status == http.StatusOK {
+		if (r.URL.Path == "/health" || r.URL.Path == "/health/live") && sw.status == http.StatusOK {
 			return
 		}
 		level := slog.LevelInfo
