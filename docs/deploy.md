@@ -171,6 +171,27 @@ Las tablas del panel se nombran siempre con su esquema (`auth."user"`,
 `search_path`: PgBouncer no pasa a Postgres las opciones de arranque de una
 conexión.
 
+## La base duerme, y su cuota
+
+Neon suspende la base tras cinco minutos sin consultas y la despierta con la
+siguiente, que espera a que arranque. Nada del API la consulta por horario
+salvo sus tres bucles, cada hora (los avisos, el borrado de los registros
+vencidos y el reporte del uso):
+la sonda del contenedor (`api health`, cada 30 s) pregunta a
+`GET /health/live`, que no toca la base. `GET /health` sí la consulta, en cada
+llamada: quien lo llame más seguido que cada cinco minutos —un monitor de
+disponibilidad— la mantiene encendida todo el mes.
+
+Importa por la cuota. En el plan Free de Neon cada proyecto tiene 100
+CU-horas al mes, y una base encendida todo el mes a 0.25 CU gasta unas 180.
+Al agotarlas, Neon suspende el cómputo del proyecto hasta el mes siguiente o
+hasta subir de plan, y cada conexión falla (`exceeded the quota`): el panel
+responde `500` y `GET /health` del API, `503`. Pasó el 2026-12-17, cuando la
+sonda todavía consultaba la base (con ella sin salud, Traefik dejó además de
+publicar el API, que respondía `404`). Se ve en la consola de Neon, en el uso
+del proyecto `sello-sign`, y se levanta subiendo la organización a Launch
+(_Billing › Change plan_); los datos no se pierden.
+
 ## El orden
 
 ### 1. Neon: la base y sus migraciones

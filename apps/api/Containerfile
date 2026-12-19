@@ -33,8 +33,10 @@ ENV ADDR=0.0.0.0:8080 \
 	LOG_FORMAT=json
 EXPOSE 8080
 USER nonroot:nonroot
-# The binary asks itself (`api health`), since the image has no curl. Podman
-# keeps it only when building with `--format docker`; Docker, always.
+# The binary asks itself (`api health`), since the image has no curl: whether
+# the process serves (`/health/live`), never its database, which a probe
+# every 30 s would keep from suspending. Podman keeps it only when building
+# with `--format docker`; Docker, always.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 	CMD ["/api", "health"]
 ENTRYPOINT ["/api"]

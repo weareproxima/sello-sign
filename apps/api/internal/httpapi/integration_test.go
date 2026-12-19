@@ -365,9 +365,19 @@ func TestHonduras(t *testing.T) {
 		map[string]any{"name": "Empresa", "tax_id": "08011999123456", "country": "HN"}), 409, "country-not-enabled")
 }
 
+// The container's probe asks /health/live every 30 s: if it reached the
+// database, one that suspends when idle would never get to.
+func TestLiveDoesNotAskTheDatabase(t *testing.T) {
+	h := newHarness(t, nil)
+	h.db.Pool().Close()
+	h.expect(h.do("GET", "/health/live", "", nil), 200)
+	h.expect(h.do("GET", "/health", "", nil), 503, "unavailable")
+}
+
 func TestHealthAndContract(t *testing.T) {
 	h := newHarness(t, nil)
 	h.expect(h.do("GET", "/health", "", nil), 200)
+	h.expect(h.do("GET", "/health/live", "", nil), 200)
 	r := h.expect(h.do("GET", "/openapi.yaml", "", nil), 200)
 	if r.header.Get("Content-Type") != "application/yaml" || len(r.body) == 0 {
 		t.Fatal("openapi.yaml")

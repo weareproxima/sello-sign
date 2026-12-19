@@ -88,7 +88,8 @@ services:
       sello-sign-valkey:
         condition: service_healthy
     # The image's own (`/api health`), repeated so it's there whatever the
-    # build format.
+    # build format. It asks `/health/live`, which doesn't touch the database:
+    # Neon suspends it when idle, and a probe that queried it never let it.
     healthcheck:
       test: [CMD, /api, health]
       interval: 30s

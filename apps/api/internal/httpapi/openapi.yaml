@@ -1589,6 +1589,9 @@ paths:
       tags: [Sistema]
       operationId: health
       summary: Salud
+      description: >-
+        Consulta la base en cada llamada. Para saber solo si el proceso
+        atiende, `GET /health/live`.
       security: []
       responses:
         '200':
@@ -1601,6 +1604,25 @@ paths:
                 properties:
                   status: { type: string, enum: [ok] }
         '503': { $ref: '#/components/responses/Problem' }
+  /health/live:
+    get:
+      tags: [Sistema]
+      operationId: healthLive
+      summary: Vida
+      description: >-
+        Responde mientras el proceso atiende, sin consultar la base. Es lo que
+        pregunta la sonda del contenedor.
+      security: []
+      responses:
+        '200':
+          description: Vivo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
   /openapi.yaml:
     get:
       tags: [Sistema]
