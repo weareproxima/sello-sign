@@ -2,7 +2,6 @@
 # reads this file copied to .dev.vars, over wrangler.jsonc's vars. Against
 # compose.yml's Postgres and the API of `bun run dev`, whose PANEL_URL has
 # to be this BETTER_AUTH_URL while you try it.
-DATABASE_URL=postgres://sign:sign@127.0.0.1:5434/sign
 BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://127.0.0.1:4442
 API_URL=http://127.0.0.1:4441

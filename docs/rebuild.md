@@ -100,8 +100,8 @@ Cada frente deja aquí, al terminar, qué quedó hecho, qué no y cómo se prueb
 Publicado el 2026-11-19 y 20: el panel, en `sign.sello.tax` (el Worker
 `sello-sign-panel`, en lugar del viejo `sello-sign`), con su cliente en el
 IdP de Sello; el API, en `api.sign.sello.tax` (el servicio Compose «Sign API»
-de Dokploy); y la base `sign`, en el proyecto `sello-sign` de Neon, con su rol
-`sign_app`. [`deploy.md`](deploy.md) tiene las variables, el orden, cómo se
+de Dokploy); y la base `sign`, desde el 2026-12-22 en el Postgres de Dokploy, con su rol
+`sign_owner` (antes, en Neon). [`deploy.md`](deploy.md) tiene las variables, el orden, cómo se
 publica cada cambio y cómo volver atrás. El panel se construye para Cloudflare
 Workers (`bun run build:cloudflare`, el preset `cloudflare_module` de Nitro, y
 `apps/panel/wrangler.jsonc`), con `pg` por TCP y un _pool_ por petición

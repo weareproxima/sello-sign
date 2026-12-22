@@ -21,6 +21,14 @@ describe('serverEnv', () => {
 		expect(env.ASSETS).toBeUndefined()
 	})
 
+	it("takes Hyperdrive's string as DATABASE_URL, over the secret", () => {
+		global.__env__ = {
+			HYPERDRIVE: { connectionString: 'postgres://hyperdrive/sign' },
+			DATABASE_URL: 'postgres://secret/sign',
+		}
+		expect(serverEnv().DATABASE_URL).toBe('postgres://hyperdrive/sign')
+	})
+
 	it('is process.env in Node', () => {
 		process.env.PANEL_TEST_VALUE = 'from-process'
 		expect(serverEnv().PANEL_TEST_VALUE).toBe('from-process')

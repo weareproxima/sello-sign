@@ -1,6 +1,6 @@
 # Sello Sign's API on the server, with Dokploy (docs/deploy.md): the API
 # (apps/api/Containerfile) and the Valkey of its keys' cache. The database is
-# Neon's; the panel is a Cloudflare Worker (apps/panel/wrangler.jsonc).
+# the server's Postgres, on the network sello-db; the panel is a Cloudflare Worker (apps/panel/wrangler.jsonc).
 #
 # In Dokploy: a Compose service from this repository, path
 # `apps/api/compose.dokploy.yml`. Its variables go in the service's
@@ -42,9 +42,9 @@ services:
       context: .
       dockerfile: Containerfile
     environment:
-      # Neon's direct string (not the -pooler one): the API keeps its own
-      # pool and holds session advisory locks (its migrations, the hourly
-      # usage report), which PgBouncer's transaction mode doesn't keep.
+      # `sign`, in the server's Postgres, straight to it: the API keeps its
+      # own pool and holds session advisory locks (its migrations, the hourly
+      # usage report), which a pooler in transaction mode doesn't keep.
       DATABASE_URL: ${DATABASE_URL:?falta DATABASE_URL en el Environment de Dokploy}
       # 32 bytes in base64 (openssl rand -base64 32): the certificates' key.
       # Losing it loses every certificate.
@@ -84,6 +84,7 @@ services:
     networks:
       - default
       - dokploy-network
+      - sello-db
     depends_on:
       sello-sign-valkey:
         condition: service_healthy
@@ -113,4 +114,8 @@ services:
 
 networks:
   dokploy-network:
+    external: true
+  # The Postgres's, made by hand on the server (Sello's
+  # docs/deployment.md §5): only its clients are on it.
+  sello-db:
     external: true

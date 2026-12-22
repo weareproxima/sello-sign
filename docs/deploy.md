@@ -1,13 +1,14 @@
 # El despliegue de la nube
 
 Cómo se publica Sello Sign en la nube de Sello: el panel en Cloudflare Workers,
-el API en el VPS con Dokploy (un contenedor) y una sola base en Neon. Una
+el API en el VPS con Dokploy (un contenedor) y una sola base, en el
+Postgres de Dokploy (desde el 2026-12-22; antes, en Neon, y no se migró nada). Una
 instalación propia usa las mismas piezas como quiera (el panel también corre
 en Node: `bun run build` y `bun run start`).
 
 | Pieza | Dónde                                                                             | Qué se publica                                                                                        |
 | ----- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Base  | Neon, base `sign`                                                                 | `public`, del API (sus migraciones, al arrancar); `auth`, del panel (`bun run db:migrate`)            |
+| Base  | El Postgres de Dokploy, base `sign`                                               | `public`, del API (sus migraciones, al arrancar); `auth`, del panel (`bun run db:migrate`)            |
 | API   | Dokploy, `api.sign.sello.tax`                                                     | `apps/api/compose.dokploy.yml`: el API (`apps/api/Containerfile`) y su Valkey, con cada push a `main` |
 | Panel | Cloudflare Workers, `sello-sign-panel`, en `sign.sello.tax` (desde el 2026-11-19) | `apps/panel`, con Workers Builds en cada push a `main` («Cada cambio»; `wrangler.jsonc`)              |
 
@@ -41,7 +42,7 @@ llamada del panel al API responde `401`.
 
 | Variable                                                | Obligatoria          | Para qué                                                                                                                                                                                                                                        |
 | ------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                          | sí                   | La cadena **directa** de Neon (sin `-pooler`), con `?sslmode=require`. El API tiene su propio pool y toma _advisory locks_ de sesión (las migraciones, el reporte de uso), que el modo de transacción de PgBouncer no conserva.                 |
+| `DATABASE_URL`                                          | sí                   | `postgresql://sign_owner:<clave>@sello-postgres-wqwsia:5432/sign?sslmode=require`, por la red `sello-db`: directa, sin pooler. El API tiene su propio pool y toma _advisory locks_ de sesión (las migraciones, el reporte de uso).              |
 | `SIGN_SECRETS_KEY`                                      | sí                   | 32 bytes en base64, `openssl rand -base64 32`: AES-256-GCM del material de los certificados. Se guarda también fuera del servidor (el gestor de contraseñas del equipo): **perderla es perder todos los certificados**.                         |
 | `SIGN_SECRETS_KEY_PREVIOUS`                             | no                   | La clave anterior, solo mientras se rota.                                                                                                                                                                                                       |
 | `PANEL_URL`                                             | sí                   | El origen del panel (arriba).                                                                                                                                                                                                                   |
@@ -146,46 +147,34 @@ de `bun run build:cloudflare`, que escribe la configuración que wrangler lee):
 
 | Secreto              | Para qué                                                                                                                                                                                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | La cadena **con `-pooler`** de Neon, con `?sslmode=require` y sin `channel_binding` (el driver `pg` no lo usa). Cada petición abre su conexión y la cierra al terminar: PgBouncer la hace barata.                                                                                     |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32`: firma las cookies y cifra lo que better-auth guarda (las claves privadas del JWKS, en `auth.jwks`). Cambiarlo cierra todas las sesiones y deja inservibles esas claves.                                                                                    |
 | `OIDC_CLIENT_ID`     | El cliente del panel en el IdP de Sello (más abajo).                                                                                                                                                                                                                                  |
 | `OIDC_CLIENT_SECRET` | Su secreto.                                                                                                                                                                                                                                                                           |
 | `SMTP_URL`           | Por dónde sale todo el correo del panel (el diálogo de ventas, las invitaciones, el de la cuenta): Recado, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella (ni `RESEND_API_KEY`, que va después), se escribe en los logs del Worker y nadie lo recibe. |
 
-**Por qué `pg` por TCP y no Hyperdrive ni el driver de Neon.** Es el mismo
-driver en local, en Node, en la migración y en el Worker (allí, por
-`cloudflare:sockets`, que `pg` elige solo con `nodejs_compat`), sin otra
-dependencia ni otro recurso de Cloudflare; y Neon ya agrupa las conexiones
-con su `-pooler`. El driver de Neon no da lo que better-auth usa en
-Postgres (un _pool_ con transacciones) salvo por WebSocket, con el mismo
-costo de abrir la conexión. Lo que cuesta: cada petición que toca la base
-abre una conexión TLS hasta Neon (unas pocas idas y vueltas). Si eso se nota,
-Hyperdrive la mantiene abierta cerca de Neon: se crea con
-`bunx wrangler hyperdrive create sello-sign-panel --connection-string=<cadena directa>`,
-se declara en `wrangler.jsonc` (`"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "…" }]`)
-y el panel tendría que leer su `connectionString` en vez de `DATABASE_URL`
-(`src/lib/auth.ts`), un cambio de pocas líneas que hoy no está hecho.
+**La base no es un secreto del Worker.** Llega por Hyperdrive, con el binding
+`HYPERDRIVE` de `wrangler.jsonc` (`sello-sign-db`, sin caché de consultas: un
+`SELECT` en caché devolvería una sesión cerrada), cuya cadena toma el panel en
+lugar de `DATABASE_URL` (`src/lib/env.ts`). Es el mismo driver `pg` en local,
+en Node, en la migración y en el Worker. Hyperdrive entra al Postgres por un
+túnel privado de Cloudflare: el servidor no publica ningún puerto
+(`docs/deployment.md` §5 de `../sello`).
 
 Las tablas del panel se nombran siempre con su esquema (`auth."user"`,
 `schemaName` de better-auth en `src/lib/auth-options.ts`), y no con
-`search_path`: PgBouncer no pasa a Postgres las opciones de arranque de una
-conexión.
+`search_path`: un pooler no siempre pasa a Postgres las opciones de arranque
+de una conexión.
 
 ## El orden
 
-### 1. Neon: la base y sus migraciones
+### 1. La base y sus migraciones
 
-1. En el proyecto de Neon (el de Sello u otro), una base `sign` con su rol
-   (dueño de la base: crea el esquema `auth`). En la nube, el proyecto
-   `sello-sign` (`aws-us-east-1`), la base `sign` y su rol `sign_app`, de
-   mínimo privilegio (sin `CREATEDB`, `CREATEROLE` ni `neon_superuser`),
-   creado por SQL con el rol de la consola (`neondb_owner`). Para que ese rol
-   pueda darle la base (`ALTER DATABASE sign OWNER TO sign_app`), antes tiene
-   que ser miembro del nuevo: `GRANT sign_app TO neondb_owner`. Las dos
-   piezas entran con `sign_app`: el API y la migración del panel, con la
-   cadena directa; el Worker, con la de `-pooler`. Antes de cada despliegue
-   que migre, una rama de respaldo (`Branches › Create branch`), para volver
-   atrás.
+1. En el Postgres de Dokploy (el de los demás productos de Sello), la base
+   `sign` con su rol dueño, `sign_owner`, de mínimo privilegio (sin
+   `CREATEDB` ni `CREATEROLE`): con él entran el API y el Hyperdrive del
+   panel. La migración del panel entra con `sign_deploy`, miembro suyo. La
+   red `sello-db`, por la que llega el API, existe antes de desplegar: el
+   compose la declara externa.
 2. Las tablas del API, con la imagen que se va a publicar (así migra lo de ese
    commit, no lo de un árbol local con cambios):
 
@@ -257,7 +246,6 @@ Con la dirección decidida en `wrangler.jsonc` (`name`, `routes` y
 
 ```sh
 bun run build:cloudflare
-bunx wrangler secret put DATABASE_URL
 bunx wrangler secret put BETTER_AUTH_SECRET
 bunx wrangler secret put OIDC_CLIENT_ID       # del paso 4; antes, el panel no deja entrar
 bunx wrangler secret put OIDC_CLIENT_SECRET
@@ -279,7 +267,7 @@ lo de antes al volver atrás), con el script del IdP, desde
 `../sello/apps/auth`:
 
 ```sh
-DATABASE_URL='<la directa de la base identity>' bun scripts/oauth-client.ts \
+DATABASE_URL='<la de identity, por el túnel>' bun scripts/oauth-client.ts \
   --name "Sello Sign" \
   --redirect https://<panel>/api/auth/callback/sello \
   --logout https://<panel>/sign-in \
@@ -367,13 +355,15 @@ Desde el 2026-11-20 un push a `main` publica solo lo que cambió:
 
   ```sh
   (cd ../.. && bun install --frozen-lockfile) && bun run build:cloudflare           # build
-  DATABASE_URL="$MIGRATION_DATABASE_URL" bun run db:migrate && bunx wrangler deploy  # deploy
+  bash ../../tools/migrate-over-tunnel.sh && bunx wrangler deploy                   # deploy
   ```
 
   con `BUN_VERSION=1.4.2`, `SKIP_DEPENDENCY_INSTALL=1` y
-  `MIGRATION_DATABASE_URL`, una variable cifrada del build: la cadena
-  **directa** de la base `sign` (no la de `-pooler`, que es el secreto
-  `DATABASE_URL` del Worker). Solo cuando el push toca `apps/panel/*`,
+  tres variables cifradas del build: `MIGRATION_DATABASE_URL` (la base `sign`
+  con el rol `sign_deploy`, hacia `127.0.0.1:55432`, el extremo local del túnel
+  que abre el script), `TUNNEL_SERVICE_TOKEN_ID` y
+  `TUNNEL_SERVICE_TOKEN_SECRET`, el token de Access que lo deja pasar y que
+  vence el **2027-12-22**. Solo cuando el push toca `apps/panel/*`,
   `bun.lock` o el `package.json` de la raíz. La
   migración corre solo si el build pasó, y el Worker solo si la migración
   pasó; sin cambios en el esquema dice «auth: nothing to migrate». El
@@ -382,7 +372,7 @@ Desde el 2026-11-20 un push a `main` publica solo lo que cambió:
   Si la contraseña de la base cambia, se cambia también esa variable
   (_Settings › Builds › Variables and secrets_ del Worker). A mano, como
   respaldo, `bun run deploy` desde `apps/panel` con una sesión de wrangler,
-  después de `DATABASE_URL='<cadena directa>' bun run db:migrate`.
+  después de `DATABASE_URL='<sign, por el túnel>' bun run db:migrate`.
 
 - **El API**, con el servicio Compose «Sign API» de Dokploy, que se despliega
   con cada push a `main` (_autoDeploy_, sin filtro de rutas: también uno que
@@ -405,8 +395,8 @@ repositorio («La dirección del panel»).
   `sello-sign`, que sigue publicado tal como estaba; en el IdP, se restituye
   `TRUSTED_CLIENTS`.
 - **API:** en Dokploy, desplegar de nuevo el commit anterior. Las migraciones
-  no se deshacen: si una dañó datos, se restaura la rama de respaldo de Neon
-  (paso 1). Las tablas de `public` y `auth` son de este Sign y nadie más las
+  no se deshacen: si una dañó datos, se restaura una copia (hoy no hay
+  copias automáticas: `docs/deployment.md` §5.4 de `../sello`). Las tablas de `public` y `auth` son de este Sign y nadie más las
   lee: borrar la base entera es volver al principio.
 - **Cobro:** quitar `-sign` de su comando lo deja sin hablar con Sign.
 

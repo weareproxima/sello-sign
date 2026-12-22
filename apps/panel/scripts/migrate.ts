@@ -3,7 +3,7 @@
  * `password_attempt`, in the `auth` schema of the panel's database
  * (`DATABASE_URL`). `bun run db:migrate`; Bun reads `.env`, and a
  * variable given in the shell wins over it, so the same command migrates
- * Neon (docs/deploy.md):
+ * the cloud's (tools/migrate-over-tunnel.sh, docs/deploy.md):
  *
  *   DATABASE_URL='postgres://…' bun run db:migrate
  */

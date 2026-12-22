@@ -7,6 +7,8 @@
  * with a compatibility date from 2025-04-01 on), and Nitro leaves them in
  * `globalThis.__env__` at every request; this reads both, so it doesn't depend
  * on either alone. Only strings: a binding to a resource isn't a variable.
+ * Except `HYPERDRIVE`, the cloud's way to its private Postgres: its connection
+ * string is the panel's `DATABASE_URL`, over a secret with that name.
  */
 export function serverEnv(): Record<string, string | undefined> {
 	const out: Record<string, string | undefined> = {}
@@ -14,6 +16,11 @@ export function serverEnv(): Record<string, string | undefined> {
 	if (bindings) {
 		for (const [key, value] of Object.entries(bindings)) {
 			if (typeof value === 'string') out[key] = value
+		}
+		const hyperdrive = bindings.HYPERDRIVE as
+			{ connectionString?: unknown } | undefined
+		if (typeof hyperdrive?.connectionString === 'string') {
+			out.DATABASE_URL = hyperdrive.connectionString
 		}
 	}
 	if (typeof process !== 'undefined' && process.env) {

@@ -69,7 +69,7 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
   contrato (`x-scalar-method` y `x-extensible-enum`): un cambio del contrato
   que toca una ruta de las claves pide `bun sdks/codegen/main.ts` en el mismo
   cambio, o su `--check` falla. Su [`AGENTS.md`](sdks/AGENTS.md).
-- [`docs/deploy.md`](docs/deploy.md): el despliegue de la nube (el panel en Workers, el API en Dokploy, Neon), sus variables y su orden.
+- [`docs/deploy.md`](docs/deploy.md): el despliegue de la nube (el panel en Workers, el API y la base en Dokploy), sus variables y su orden.
 - `tools/vectors`: genera las firmas de referencia con los firmadores de TS de
   `../sign-old`, con la hora y el azar fijos
   (`cd tools/vectors && bun run gen.ts [países]`; dos corridas dan los mismos
@@ -106,7 +106,7 @@ en Go) y las de better-auth, del panel, en el esquema `auth`.
   SMTP con `SMTP_URL`, en la nube Recado; si no, por Resend con la clave; sin
   ninguna, al log) y, en la nube, `SIGN_PLATFORM_WORKSPACE_ID` (el
   espacio de Sello), `BILLING_URL`, `BILLING_TOKEN` y `BILLING_PUSH_TOKEN`.
-- Panel: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `PANEL_URL`),
+- Panel: `DATABASE_URL` (en la nube, la de su Hyperdrive), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `PANEL_URL`),
   `API_URL`, `CLOUD` y, para entrar con un proveedor OIDC externo (en la nube,
   el IdP de Sello), `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` y
   `OIDC_ONLY`; para el diálogo de ventas del sitio de Sello

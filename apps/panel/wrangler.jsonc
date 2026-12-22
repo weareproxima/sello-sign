@@ -28,9 +28,22 @@
 		"enabled": true,
 	},
 
+	// The `sign` database of the cloud's Postgres, which is private (Dokploy,
+	// docs/deploy.md): Hyperdrive reaches it through a Workers VPC service and
+	// its tunnel, and pools its connections. Its string is the panel's
+	// DATABASE_URL (src/lib/env.ts). Its query cache is off: a cached SELECT
+	// could return a session already closed. With `wrangler dev`,
+	// `localConnectionString`: compose.yml's Postgres.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "44abfac0963e4a10a45b4a7cce30b952",
+			"localConnectionString": "postgres://sign:sign@127.0.0.1:5434/sign",
+		},
+	],
+
 	// What isn't secret. The secrets, with `bunx wrangler secret put <NAME>`
-	// from apps/panel, never here: DATABASE_URL (Neon's pooled string),
-	// BETTER_AUTH_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and SMTP_URL
+	// from apps/panel, never here: BETTER_AUTH_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and SMTP_URL
 	// (Recado's submission as no-reply@sign.sello.tax,
 	// smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465;
 	// without it, nor RESEND_API_KEY, the panel's e-mails go to the logs). For

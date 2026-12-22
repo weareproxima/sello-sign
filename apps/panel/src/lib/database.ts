@@ -10,9 +10,9 @@ import type { PoolClient, QueryResult, QueryResultRow } from 'pg'
  * the request that opened it: another request can't use it ("Cannot perform
  * I/O on behalf of a different request"), so each request gets its own pool,
  * opened on its first query and closed when its response ends
- * (`withRequestDatabase`, from `src/server.ts`). Against Neon that request
- * pool connects to the pooled endpoint (`-pooler`), where opening a
- * connection is cheap.
+ * (`withRequestDatabase`, from `src/server.ts`). In the cloud that request
+ * pool connects to Hyperdrive, which keeps the real connections: opening one
+ * there is cheap.
  *
  * It has what better-auth's Kysely adapter takes for a pg pool (`connect`)
  * and what the panel's own queries use (`query`), so the adapter is built
@@ -65,8 +65,8 @@ export class Database {
 
 function newPool(url: string): pg.Pool {
 	const pool = new pg.Pool({ connectionString: url })
-	// An idle connection that the server closes (a restart, Neon suspending
-	// the compute) emits `error` on the pool; unhandled, it would end the
+	// An idle connection that the server closes (a restart, a network
+	// cut) emits `error` on the pool; unhandled, it would end the
 	// process. The next query opens another.
 	pool.on('error', (error) => {
 		console.warn(`[database] idle connection closed: ${error.message}`)
