@@ -24,10 +24,8 @@ la plataforma de Sello ya firma con el nuevo (`-sign https://api.sign.sello.tax`
 con las claves del espacio de la plataforma, más abajo). Los datos de
 `../sign-old` no se copian (`docs/rebuild.md`, «Fase 2»).
 
-El Worker viejo, `sello-sign`, sigue existiendo, sin dominio, hasta que el
-dueño decida borrarlo: ya sin su cron (`0 8 * * *`) y con su configuración de
-Workers Builds todavía atada al repositorio de antes,
-`weareproxima/sello-sign-old`, así que este repositorio no lo publica.
+El Worker viejo, `sello-sign`, ya no está en Cloudflare, y su base, en Neon,
+se borró el 2026-12-22.
 
 ## Las variables
 
@@ -362,8 +360,8 @@ Desde el 2026-11-20 un push a `main` publica solo lo que cambió:
   tres variables cifradas del build: `MIGRATION_DATABASE_URL` (la base `sign`
   con el rol `sign_deploy`, hacia `127.0.0.1:55432`, el extremo local del túnel
   que abre el script), `TUNNEL_SERVICE_TOKEN_ID` y
-  `TUNNEL_SERVICE_TOKEN_SECRET`, el token de Access que lo deja pasar y que
-  vence el **2027-12-22**. Solo cuando el push toca `apps/panel/*`,
+  `TUNNEL_SERVICE_TOKEN_SECRET`, el token de Access que lo deja pasar, sin
+  vencimiento. Solo cuando el push toca `apps/panel/*`,
   `bun.lock` o el `package.json` de la raíz. La
   migración corre solo si el build pasó, y el Worker solo si la migración
   pasó; sin cambios en el esquema dice «auth: nothing to migrate». El
@@ -383,20 +381,15 @@ Fusionar es publicar: un cambio que el panel y el API necesitan en orden (el
 API primero, si el panel llama a algo nuevo) va en dos commits, empujados uno
 tras otro.
 
-El Worker viejo, `sello-sign` (`../sign-old`), no lo publica este
-repositorio («La dirección del panel»).
-
 ## Volver atrás
 
 - **Panel:** `bunx wrangler rollback` desde `apps/panel` vuelve a la versión
   anterior, hasta el siguiente push que toque el panel: lo que se deshace,
-  también se revierte en `main`. Si había reemplazado a `sign.sello.tax`: se quitan sus `routes` (o
-  el Custom Domain en el panel de Cloudflare) y se devuelve el dominio a
-  `sello-sign`, que sigue publicado tal como estaba; en el IdP, se restituye
-  `TRUSTED_CLIENTS`.
+  también se revierte en `main`. Al Worker viejo,
+  `sello-sign`, ya no se puede volver: no existe.
 - **API:** en Dokploy, desplegar de nuevo el commit anterior. Las migraciones
-  no se deshacen: si una dañó datos, se restaura una copia (hoy no hay
-  copias automáticas: `docs/deployment.md` §5.4 de `../sello`). Las tablas de `public` y `auth` son de este Sign y nadie más las
+  no se deshacen: si una dañó datos, se restaura una copia (hay una
+  diaria, en R2: `docs/deployment.md` §5.4 de `../sello`). Las tablas de `public` y `auth` son de este Sign y nadie más las
   lee: borrar la base entera es volver al principio.
 - **Cobro:** quitar `-sign` de su comando lo deja sin hablar con Sign.
 
