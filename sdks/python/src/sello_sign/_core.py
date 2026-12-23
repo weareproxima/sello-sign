@@ -48,6 +48,12 @@ NOT_GIVEN = NotGiven()
 class RequestOptions(TypedDict, total=False):
     """What every operation takes, after its own arguments."""
 
+    base_url: str
+    """This request's Sello Sign, instead of the client's: its URL. A key is of the
+    installation that made it, so another installation's URL goes with its own
+    ``api_key``."""
+    api_key: str
+    """This request's API key, instead of the client's."""
     workspace: str
     """This request's workspace, instead of the client's."""
     timeout: float
@@ -144,11 +150,15 @@ class _Base:
                 params.append((k, "true" if v else "false"))
             else:
                 params.append((k, str(v)))
-        return httpx.URL(self.base_url + path, params=params)
+        base_url = (opts.get("base_url") or self.base_url).rstrip("/")
+        return httpx.URL(base_url + path, params=params)
 
     def _payload(self, spec: Spec, opts: RequestOptions) -> tuple[dict[str, str], bytes | None]:
+        key = opts.get("api_key", self.api_key)
+        if not key:
+            raise SelloSignError("No API key: the request's api_key is empty.")
         headers = {
-            "X-API-Key": self.api_key,
+            "X-API-Key": key,
             "Accept": "application/json",
             "User-Agent": f"sello-sign-sdk-python/{__version__}",
             **self.default_headers,
@@ -211,10 +221,10 @@ class SyncCore(_Base):
             try:
                 res = self.http.request(spec.method, url, headers=headers, content=content, timeout=timeout)
             except httpx.TimeoutException as e:
-                err: SelloSignError = APITimeoutError(f"{spec.method} {url.path} timed out")
+                err: SelloSignError = APITimeoutError(f"{target(spec, url)} timed out")
                 cause: Exception = e
             except httpx.TransportError as e:
-                err, cause = APIConnectionError(f"{spec.method} {url.path}: {e}"), e
+                err, cause = APIConnectionError(f"{target(spec, url)}: {e}"), e
             else:
                 if res.is_success:
                     return self._parse(spec, res)
@@ -260,10 +270,10 @@ class AsyncCore(_Base):
             try:
                 res = await self.http.request(spec.method, url, headers=headers, content=content, timeout=timeout)
             except httpx.TimeoutException as e:
-                err: SelloSignError = APITimeoutError(f"{spec.method} {url.path} timed out")
+                err: SelloSignError = APITimeoutError(f"{target(spec, url)} timed out")
                 cause: Exception = e
             except httpx.TransportError as e:
-                err, cause = APIConnectionError(f"{spec.method} {url.path}: {e}"), e
+                err, cause = APIConnectionError(f"{target(spec, url)}: {e}"), e
             else:
                 if res.is_success:
                     return self._parse(spec, res)
@@ -290,6 +300,11 @@ class AsyncCore(_Base):
             return AsyncPage(r.get("items", []), r.get("next_cursor"), fetch)
 
         return await fetch(None)
+
+
+def target(spec: Spec, url: httpx.URL) -> str:
+    """Which Sello Sign didn't answer: a request may name its own."""
+    return f"{spec.method} {url.scheme}://{url.netloc.decode()}{url.path}"
 
 
 def retryable(status: int, safe: bool) -> bool:

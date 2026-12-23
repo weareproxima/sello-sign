@@ -47,6 +47,73 @@ public class ClientTests
         Assert.Equal(new[] { "self", "W2", "W3" }, _sign.Received.Select(x => x.Request.RequestUri!.AbsolutePath.Split('/')[2]));
     }
 
+    private IEnumerable<(string Url, string Key)> Sent() =>
+        _sign.Received.Select(x => (x.Request.RequestUri!.GetLeftPart(UriPartial.Authority), Header(x.Request, "X-API-Key")!));
+
+    [Fact]
+    public async Task ARequestsOwnUrlAndKeyAreOnlyForThatRequest()
+    {
+        const string other = "http://192.0.2.20:4441";
+        _sign.On("POST", "/signatures", new Answer(Json: SignedJson));
+        await _client.Signatures.SignAsync(Org, new { }, new RequestOptions { BaseUrl = other + "/", ApiKey = OtherKey });
+        await _client.Signatures.SignAsync(Org, new { });
+        // The same installation at another address: the client's key.
+        await _client.Signatures.SignAsync(Org, new { }, new RequestOptions { BaseUrl = other });
+        Assert.Equal(new[] { (other, OtherKey), ("https://sign.test", Key), (other, Key) }, Sent());
+        Assert.All(_sign.Received, x => Assert.Equal("/signatures", x.Request.RequestUri!.AbsolutePath));
+
+        // Every page of a list.
+        _sign.Received.Clear();
+        _sign.On("GET", "/workspaces/self/organizations",
+            new Answer(Json: new { items = new[] { Organization("A") }, next_cursor = "c2" }),
+            new Answer(Json: new { items = new[] { Organization("B") }, next_cursor = (string?)null }));
+        var ids = new List<string>();
+        await foreach (var o in _client.Organizations.ListAutoPagingAsync(null, new RequestOptions { BaseUrl = other, ApiKey = OtherKey }))
+            ids.Add(o.Id);
+        Assert.Equal(new[] { "A", "B" }, ids);
+        Assert.Equal(new[] { (other, OtherKey), (other, OtherKey) }, Sent());
+    }
+
+    [Fact]
+    public async Task AnEmptyUrlIsNoneAndAnEmptyKeyAnError()
+    {
+        _sign.On("GET", "/workspaces/self", new Answer(Json: new Dictionary<string, object?> { ["id"] = "W" }));
+        await _client.Workspaces.RetrieveAsync(new RequestOptions { BaseUrl = "" });
+        await Assert.ThrowsAsync<SelloSignException>(() =>
+            _client.Workspaces.RetrieveAsync(new RequestOptions { BaseUrl = "http://192.0.2.20:4441", ApiKey = "" }));
+        Assert.Equal(new[] { ("https://sign.test", Key) }, Sent());
+
+        const string name = "SELLO_SIGN_BASE_URL";
+        var before = System.Environment.GetEnvironmentVariable(name);
+        try
+        {
+            System.Environment.SetEnvironmentVariable(name, "");
+            await new SelloSignClient(new SelloSignClientOptions { ApiKey = Key, HttpClient = new HttpClient(_sign) }).Workspaces.RetrieveAsync();
+            System.Environment.SetEnvironmentVariable(name, "https://mine.test/");
+            await new SelloSignClient(new SelloSignClientOptions { ApiKey = Key, BaseUrl = "", HttpClient = new HttpClient(_sign) }).Workspaces.RetrieveAsync();
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable(name, before);
+        }
+        Assert.Equal(new[] { SelloSignClient.DefaultBaseUrl, "https://mine.test" }, Sent().Skip(1).Select(x => x.Url));
+    }
+
+    private sealed class Refuses : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new HttpRequestException("refused");
+    }
+
+    [Fact]
+    public async Task AnErrorSaysWhichSignDidntAnswer()
+    {
+        var client = new SelloSignClient(new SelloSignClientOptions { ApiKey = Key, HttpClient = new HttpClient(new Refuses()) });
+        var e = await Assert.ThrowsAsync<SelloSignConnectionException>(() =>
+            client.Signatures.SignAsync(Org, new { }, new RequestOptions { BaseUrl = "http://192.0.2.20:4441" }));
+        Assert.Equal("POST http://192.0.2.20:4441/signatures: refused", e.Message);
+    }
+
     [Fact]
     public async Task SigningAJsonDocumentWithItsOrganization()
     {

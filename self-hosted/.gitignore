@@ -1,0 +1,4 @@
+# What docs/self-hosted.md writes here: the backup, which has the sealed
+# certificates, and the images for a machine without internet.
+*.dump
+*.tar

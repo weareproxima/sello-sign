@@ -9,6 +9,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 const KEY: &str = "sign_test_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+const OTHER_KEY: &str = "sign_prod_9876543210abcdefghijklmnopqrstuvwxyzABCDEFG";
 const ORG: &str = "0193a0b1-0000-7000-8000-00000000000a";
 
 fn signed() -> Value {
@@ -150,6 +151,91 @@ async fn the_workspace_is_the_keys_unless_its_given_another() {
         .map(|r| r.url.path().split('/').nth(2).unwrap().to_string())
         .collect();
     assert_eq!(workspaces, ["self", "W2", "W3"]);
+}
+
+async fn keys(server: &MockServer) -> Vec<String> {
+    let requests = received(server).await;
+    requests
+        .iter()
+        .map(|r| header(r, "x-api-key").unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_requests_own_url_and_key_are_only_for_that_request() {
+    let (server, client) = setup().await;
+    let other = MockServer::start().await;
+    on(&server, "POST", "/signatures", ok(signed())).await;
+    on(&other, "POST", "/signatures", ok(signed())).await;
+    let signatures = client.signatures();
+    signatures
+        .sign(ORG, json!({}))
+        .base_url(format!("{}/", other.uri()))
+        .api_key(OTHER_KEY)
+        .await
+        .unwrap();
+    assert_eq!(keys(&other).await, [OTHER_KEY]);
+    assert!(keys(&server).await.is_empty());
+    signatures.sign(ORG, json!({})).await.unwrap();
+    assert_eq!(keys(&server).await, [KEY]);
+    // The same installation at another address: the client's key.
+    signatures
+        .sign(ORG, json!({}))
+        .base_url(other.uri())
+        .await
+        .unwrap();
+    assert_eq!(keys(&other).await, [OTHER_KEY, KEY]);
+
+    // Every page of a list.
+    on(
+        &other,
+        "GET",
+        "/workspaces/self/organizations",
+        seq(vec![
+            ok(json!({"items": [organization("A")], "next_cursor": "c2"})),
+            ok(json!({"items": [organization("B")], "next_cursor": null})),
+        ]),
+    )
+    .await;
+    let organizations: Vec<_> = client
+        .organizations()
+        .list(Default::default())
+        .base_url(other.uri())
+        .api_key(OTHER_KEY)
+        .into_stream()
+        .try_collect()
+        .await
+        .unwrap();
+    assert_eq!(organizations.len(), 2);
+    assert_eq!(keys(&other).await[2..], [OTHER_KEY, OTHER_KEY]);
+    assert_eq!(keys(&server).await, [KEY]);
+}
+
+#[tokio::test]
+async fn an_empty_url_is_none_and_an_empty_key_an_error() {
+    let (server, client) = setup().await;
+    on(&server, "GET", "/workspaces/self", ok(workspace())).await;
+    client.workspaces().retrieve().base_url("").await.unwrap();
+    let e = client.workspaces().retrieve().api_key("").await;
+    assert!(matches!(e, Err(Error::Config(_))));
+    assert_eq!(keys(&server).await, [KEY]);
+}
+
+#[tokio::test]
+async fn an_error_says_which_sign_didnt_answer() {
+    let (_server, client) = setup().await;
+    // Nothing listens on the port of a listener that's gone.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let e = client
+        .signatures()
+        .sign(ORG, json!({}))
+        .base_url(&url)
+        .await
+        .unwrap_err();
+    assert!(matches!(e, Error::Connection(_)));
+    assert!(e.to_string().contains(&format!("{url}/signatures")), "{e}");
 }
 
 #[tokio::test]

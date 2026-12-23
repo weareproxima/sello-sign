@@ -28,9 +28,12 @@ repositorio, que es AGPL-3.0.
   —y, si se creó así, de una sola de sus organizaciones— y de un ambiente:
   `sign_test_…` es el de prueba y `sign_prod_…`, el de producción. El cliente
   dice cuál es, y la envía en `X-API-Key`.
-- **Su propia instalación.** Sello Sign es open source: la dirección del API
-  (`SELLO_SIGN_BASE_URL`, o la opción del cliente) es la de su nube,
-  `https://api.sign.sello.tax`, si no se da otra.
+- **Su propia instalación.** Sello Sign es open source: la dirección del API es
+  la de su nube, `https://api.sign.sello.tax`, si no se da otra. Se da en el
+  entorno (`SELLO_SIGN_BASE_URL`), al crear el cliente o en una sola petición, y
+  gana la más cercana a la petición. Va con su clave: una clave solo vale en la
+  instalación que la creó. Cómo instalarla en su red, para firmar también sin
+  internet, en [`docs/self-hosted.md`](../docs/self-hosted.md).
 - **El espacio es el de la clave.** Las rutas de un espacio
   (`/workspaces/{workspace_id}/…`) van con `self` —el espacio de la clave—, así
   que casi nunca hace falta nombrarlo; el cliente, o una petición, puede

@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 KEY = "sign_test_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"
+OTHER_KEY = "sign_prod_9876543210abcdefghijklmnopqrstuvwxyzABCDEFG"
 ORG = "0193a0b1-0000-7000-8000-00000000000a"
 
 SIGNED = {"signature": "eyJhbGciOiJSUzUxMiJ9.e30.c2ln", "document_id": "D", "document_type": "01"}

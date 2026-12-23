@@ -43,6 +43,15 @@ public sealed class SelloSignClientOptions
 /// <summary>What one request takes besides its arguments.</summary>
 public sealed class RequestOptions
 {
+    /// <summary>
+    /// This request's Sello Sign, instead of the client's: its URL. A key is of the installation that made it, so
+    /// another installation's URL goes with its own <see cref="ApiKey"/>.
+    /// </summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>This request's API key, instead of the client's.</summary>
+    public string? ApiKey { get; set; }
+
     /// <summary>This request's workspace, instead of the client's.</summary>
     public string? Workspace { get; set; }
 
@@ -90,7 +99,9 @@ public sealed partial class SelloSignClient : IDisposable
         if (string.IsNullOrEmpty(key))
             throw new SelloSignException("No API key: pass one or set SELLO_SIGN_API_KEY (sign_test_… or sign_prod_…).");
         _apiKey = key;
-        _baseUrl = (options.BaseUrl ?? System.Environment.GetEnvironmentVariable("SELLO_SIGN_BASE_URL") ?? DefaultBaseUrl).TrimEnd('/');
+        // An empty URL is none: SELLO_SIGN_BASE_URL= in a .env file.
+        var fromEnvironment = System.Environment.GetEnvironmentVariable("SELLO_SIGN_BASE_URL");
+        _baseUrl = NonEmpty(options.BaseUrl) ?? NonEmpty(fromEnvironment) ?? DefaultBaseUrl;
         Workspace = string.IsNullOrEmpty(options.Workspace) ? Self : options.Workspace;
         _timeout = options.Timeout;
         _maxRetries = options.MaxRetries;
@@ -167,9 +178,13 @@ public sealed partial class SelloSignClient : IDisposable
         return (data, i < data.Length && data[i] == (byte)'<' ? "application/xml" : "application/json");
     }
 
+    private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
     private async Task<HttpResponseMessage> SendAsync(RequestSpec spec, RequestOptions? options, CancellationToken ct)
     {
         options ??= new RequestOptions();
+        var apiKey = options.ApiKey ?? _apiKey;
+        if (apiKey.Length == 0) throw new SelloSignException("No API key: the request's ApiKey is empty.");
         byte[]? payload = null;
         var contentType = "application/json";
         if (spec.Document is not null)
@@ -178,14 +193,16 @@ public sealed partial class SelloSignClient : IDisposable
             payload = JsonSerializer.SerializeToUtf8Bytes(spec.Body, spec.Body.GetType(), SelloSignJson.Options);
         var workspace = string.IsNullOrEmpty(options.Workspace) ? Workspace : options.Workspace;
         var path = spec.Path.Replace("{workspace_id}", Uri.EscapeDataString(workspace), StringComparison.Ordinal);
-        var url = _baseUrl + path + spec.QueryString();
+        var url = new Uri((NonEmpty(options.BaseUrl) ?? _baseUrl).TrimEnd('/') + path + spec.QueryString());
+        // Which Sello Sign didn't answer: a request may name its own.
+        var target = spec.Method + " " + url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
         var retries = options.MaxRetries ?? _maxRetries;
         var timeout = options.Timeout ?? _timeout;
 
         for (var attempt = 0; ; attempt++)
         {
             using var req = new HttpRequestMessage(new HttpMethod(spec.Method), url);
-            req.Headers.TryAddWithoutValidation("X-API-Key", _apiKey);
+            req.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
             req.Headers.TryAddWithoutValidation("Accept", "application/json");
             req.Headers.TryAddWithoutValidation("User-Agent", "sello-sign-sdk-dotnet/" + Version);
             foreach (var (k, v) in spec.Headers.Concat(_headers).Concat(options.Headers)) { req.Headers.Remove(k); req.Headers.TryAddWithoutValidation(k, v); }
@@ -206,8 +223,8 @@ public sealed partial class SelloSignClient : IDisposable
                     await Task.Delay(Backoff(attempt), ct).ConfigureAwait(false);
                     continue;
                 }
-                if (e is OperationCanceledException) throw new SelloSignTimeoutException($"{spec.Method} {path} timed out", e);
-                throw new SelloSignConnectionException($"{spec.Method} {path}: {e.Message}", e);
+                if (e is OperationCanceledException) throw new SelloSignTimeoutException($"{target} timed out", e);
+                throw new SelloSignConnectionException($"{target}: {e.Message}", e);
             }
             if (res.IsSuccessStatusCode) return res;
 

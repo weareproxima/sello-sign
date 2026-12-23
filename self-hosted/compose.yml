@@ -1,0 +1,57 @@
+# Sello Sign on your own network (docs/self-hosted.md): the API and its
+# Postgres. Signing needs nothing outside this file, so it goes on without
+# internet.
+#
+#   cp .env.example .env    # and fill in its two secrets
+#   docker compose up -d    # or podman compose
+#
+# Named, so it never shares a project or a volume with the root compose.yml,
+# the development databases.
+name: sello-sign-self-hosted
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: sign
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env (openssl rand -hex 24)}
+      POSTGRES_DB: sign
+    # No port: only the API reaches it.
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U sign -d sign]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # After a power cut too.
+    restart: always
+
+  api:
+    image: sello-sign-api
+    build:
+      context: ../apps/api
+      dockerfile: Containerfile
+    # Any other variable of the API (apps/api/.env.example) goes in .env too.
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://sign:${POSTGRES_PASSWORD}@postgres:5432/sign
+      SIGN_SECRETS_KEY: ${SIGN_SECRETS_KEY:?set it in .env (openssl rand -base64 32)}
+    ports:
+      - '${SIGN_LISTEN:-127.0.0.1:4441}:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's own, repeated: Podman drops it from the image's build.
+    healthcheck:
+      test: [CMD, /api, health]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # On SIGTERM the server waits up to 20 s for the requests in flight.
+    stop_grace_period: 30s
+    restart: always
+
+volumes:
+  postgres:

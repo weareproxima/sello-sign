@@ -90,6 +90,8 @@ encuentro: se extienden sin romper a quien los usa.
   .NET y Rust—, en `sdks/`, con su propia licencia, MIT, y generados del
   contrato (antes se pensaron en un repositorio aparte): hechos el
   2026-12-17, sin publicar en sus registros (`sdks/AGENTS.md`, «Publicar»).
+- Firmar sin internet, solo en una instalación propia: hecho el 2026-12-23
+  («Instalación propia»).
 
 ## Estado
 
@@ -114,6 +116,26 @@ entrar, el JWKS, el token, `/api/sign/*` y las páginas con sesión, también co
 peticiones en paralelo—, y la imagen del API (migrar, la consola, firmar un
 DTE con una clave). Falta: las pruebas de punta a punta en la nube («Fase
 2»).
+
+### Instalación propia
+
+Hecha el 2026-12-23: `self-hosted/` levanta el API con su Postgres, sin el
+panel, para firmar en la red de un negocio también sin internet; su guía es
+[`self-hosted.md`](self-hosted.md). Firmar sin conexión existe solo así
+(decidido el mismo día): la nube la pide, y el SDK de la plataforma de Sello,
+también. Los cinco SDK de Sign toman la dirección y la clave del entorno, al
+crear el cliente o en una sola petición.
+
+- **Probado** en local, con Podman 6.2 y con Docker Compose 5.8 contra el
+  socket de Podman: la guía entera, de la consola a restaurar el respaldo;
+  firmar y verificar un DTE con cada SDK contra una instalación en una red
+  `internal`, sin ruta hacia afuera; el `401` con la clave de otra
+  instalación; pasar de la nube a la local sin conexión y con una red que no
+  responde; un corte de luz (el API arranca antes que Postgres y se reinicia
+  hasta que está), y cambiar `SIGN_LISTEN`.
+- **Falta:** probarla en un servidor con Docker y en Windows; el panel en el
+  mismo compose; una imagen publicada (cada instalación construye la suya); y
+  avisar de un certificado por vencer donde no hay panel.
 
 ### Firmadores XMLDSig y JWS
 

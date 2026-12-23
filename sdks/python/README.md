@@ -38,6 +38,10 @@ for org in sign.organizations.list(relation="owned"):
 
 - **El espacio:** las rutas de un espacio van con `self`, el de la clave. Otro,
   con `SelloSign(workspace=…)` o `workspace=…` en una petición.
+- **Su propia instalación:** su dirección, en `SelloSign(base_url=…)` o en
+  `SELLO_SIGN_BASE_URL`; para una sola petición, `base_url=…, api_key=…`, con la
+  clave de esa instalación. [Cómo instalarla](https://github.com/weareproxima/sello-sign/blob/main/docs/self-hosted.md)
+  en su red, para firmar también sin internet.
 - **El documento:** un `dict` se envía como JSON, con sus miembros en su orden
   y sin escapar lo que no es ASCII; un `str` o unos `bytes`, byte a byte, como
   XML si empiezan por `<` y como JSON si no.

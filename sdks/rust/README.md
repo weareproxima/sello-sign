@@ -43,6 +43,11 @@ while let Some(org) = orgs.try_next().await? {
 - **El espacio:** las rutas de un espacio van con `self`, el de la clave.
   Otro, con `Client::builder().workspace(id)` o `.workspace(id)` en una
   petición.
+- **Su propia instalación:** su dirección, con `Client::builder().base_url(url)`
+  o en `SELLO_SIGN_BASE_URL`; para una sola petición, `.base_url(url)` y
+  `.api_key(clave)`, con la clave de esa instalación.
+  [Cómo instalarla](https://github.com/weareproxima/sello-sign/blob/main/docs/self-hosted.md)
+  en su red, para firmar también sin internet.
 - **El documento:** un `&str`, un `String` o un `Vec<u8>` se envían byte a
   byte, como XML si empiezan por `<` y como JSON si no; `Document::json(&v)`,
   como JSON, y `Document::xml` y `Document::raw_json`, lo que dicen. Un

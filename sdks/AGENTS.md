@@ -52,7 +52,8 @@ o el espacio que se le dé.
 ## Comprobarlos
 
 Cada uno tiene sus pruebas contra un Sign simulado: la clave en `X-API-Key`,
-el `User-Agent`, el espacio `self` y otro, la organización en
+el `User-Agent`, la dirección y la clave de una sola petición, el espacio
+`self` y otro, la organización en
 `X-Organization-Id`, el documento JSON o XML tal cual, lo que se reintenta y lo
 que no (firmar tras un `500`, un `429` con `Retry-After`, el límite del mes),
 los errores con su tipo, las páginas por `next_cursor`, las rutas escapadas y

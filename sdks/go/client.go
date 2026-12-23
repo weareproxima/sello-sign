@@ -93,8 +93,16 @@ func (c *Client) config(opts []Option) *config {
 func WithAPIKey(key string) Option { return func(c *config) { c.apiKey = key } }
 
 // WithBaseURL is Sello Sign's URL —your own installation's, if you run
-// one—: DefaultBaseURL by default.
-func WithBaseURL(url string) Option { return func(c *config) { c.baseURL = url } }
+// one—: DefaultBaseURL by default. An empty one changes nothing. A key is of
+// the installation that made it, so a request to another installation takes
+// its own WithAPIKey too.
+func WithBaseURL(url string) Option {
+	return func(c *config) {
+		if url != "" {
+			c.baseURL = url
+		}
+	}
+}
 
 // WithWorkspace is the workspace whose organizations, keys and signatures
 // the operations read: Self, the key's, by default.

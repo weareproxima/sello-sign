@@ -34,6 +34,14 @@ export interface ClientOptions {
 }
 
 export interface RequestOptions {
+	/**
+	 * This request's Sello Sign, instead of the client's: its URL, as in
+	 * `ClientOptions`. A key is of the installation that made it, so another
+	 * installation's URL goes with its own `apiKey`.
+	 */
+	baseURL?: string
+	/** This request's API key, instead of the client's. */
+	apiKey?: string
 	/** This request's workspace, instead of the client's. */
 	workspace?: string
 	/** This request's timeout, in milliseconds. */
@@ -76,6 +84,8 @@ export function environmentOf(apiKey: string): Environment | undefined {
 	return undefined
 }
 
+const trimURL = (url: string): string => url.replace(/\/+$/, '')
+
 const env = (name: string): string | undefined =>
 	(globalThis as { process?: { env?: Record<string, string | undefined> } })
 		.process?.env?.[name]
@@ -99,11 +109,10 @@ export class Core {
 			)
 		this.apiKey = apiKey
 		this.environment = environmentOf(apiKey)
-		this.baseURL = (
-			options.baseURL ??
-			env('SELLO_SIGN_BASE_URL') ??
-			DEFAULT_BASE_URL
-		).replace(/\/+$/, '')
+		// An empty URL is none: `SELLO_SIGN_BASE_URL=` in a .env file.
+		this.baseURL = trimURL(
+			options.baseURL || env('SELLO_SIGN_BASE_URL') || DEFAULT_BASE_URL
+		)
 		this.workspace = options.workspace ?? SELF
 		this.timeout = options.timeout ?? 60_000
 		this.maxRetries = options.maxRetries ?? 2
@@ -117,11 +126,14 @@ export class Core {
 		spec: RequestSpec,
 		options: RequestOptions = {}
 	): Promise<T> {
+		const apiKey = options.apiKey ?? this.apiKey
+		if (!apiKey)
+			throw new SelloSignError("No API key: the request's apiKey is empty.")
 		const path = spec.path.replace(
 			'{workspace_id}',
 			encodeURIComponent(options.workspace ?? this.workspace)
 		)
-		const url = new URL(this.baseURL + path)
+		const url = new URL(trimURL(options.baseURL || this.baseURL) + path)
 		for (const [k, v] of Object.entries(spec.query ?? {})) {
 			if (v === undefined) continue
 			if (Array.isArray(v)) v.forEach((x) => url.searchParams.append(k, x))
@@ -129,7 +141,7 @@ export class Core {
 		}
 
 		const headers: Record<string, string> = {
-			'X-API-Key': this.apiKey,
+			'X-API-Key': apiKey,
 			Accept: 'application/json',
 			'User-Agent': `sello-sign-sdk-typescript/${VERSION}`,
 			...this.defaultHeaders,
@@ -204,6 +216,8 @@ export class Core {
 	): Promise<Response> {
 		const timer = AbortSignal.timeout(timeout)
 		const combined = signal ? AbortSignal.any([signal, timer]) : timer
+		// Which Sello Sign didn't answer: a request may name its own.
+		const target = `${method} ${url.origin}${url.pathname}`
 		try {
 			return await this.fetch(url, {
 				method,
@@ -214,11 +228,9 @@ export class Core {
 		} catch (err) {
 			if (signal?.aborted) throw err
 			if (timer.aborted)
-				throw new APITimeoutError(`${method} ${url.pathname} timed out`, {
-					cause: err,
-				})
+				throw new APITimeoutError(`${target} timed out`, { cause: err })
 			throw new APIConnectionError(
-				`${method} ${url.pathname}: ${(err as Error)?.message ?? err}`,
+				`${target}: ${(err as Error)?.message ?? err}`,
 				{ cause: err }
 			)
 		}
