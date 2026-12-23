@@ -29,6 +29,23 @@ function fakeFetch(
 	)
 }
 
+/** A list of `total` items that pages like the API: `limit` at a time, 50 by
+ * default, with the cursor of the next. The page at `failsAt` answers 503. */
+function pagedFetch(total: number, failsAt?: number) {
+	const items = Array.from({ length: total }, (_, i) => ({ id: `i${i}` }))
+	const fetch = vi.fn(async (input: string | URL | Request) => {
+		const { searchParams } = new URL(String(input), 'http://panel.test')
+		const from = Number(searchParams.get('cursor') ?? 0)
+		if (from === failsAt) return new Response(null, { status: 503 })
+		const to = from + Number(searchParams.get('limit') ?? 50)
+		return Response.json({
+			items: items.slice(from, to),
+			next_cursor: to < total ? String(to) : null,
+		})
+	})
+	return { fetch, items }
+}
+
 describe('createApi', () => {
 	it('sends the token and asks the panel route', async () => {
 		const fetch = fakeFetch(200, { user: { id: 'u' }, workspaces: [] })
@@ -89,6 +106,27 @@ describe('createApi', () => {
 		const fetch = fakeFetch(200, { items: [{ id: 'k' }], next_cursor: null })
 		const api = createApi({ base: '/api/sign', fetch, token: async () => 'T' })
 		expect(await api.apiKeys('w')).toEqual([{ id: 'k' }])
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it.each([
+		['organizations', 'organizations?relation=owned&limit=100', 'owned'],
+		['apiKeys', 'api-keys?limit=100', undefined],
+	] as const)('reads every page of %s', async (list, path, relation) => {
+		const { fetch, items } = pagedFetch(250)
+		const api = createApi({ base: '/api/sign', fetch, token: async () => 'T' })
+		expect(await api[list]('w', relation)).toEqual(items)
+		expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+			`/api/sign/workspaces/w/${path}`,
+			`/api/sign/workspaces/w/${path}&cursor=100`,
+			`/api/sign/workspaces/w/${path}&cursor=200`,
+		])
+	})
+
+	it('fails a list whole when one of its pages fails', async () => {
+		const { fetch } = pagedFetch(250, 200)
+		const api = createApi({ base: '/api/sign', fetch, token: async () => 'T' })
+		await expect(api.organizations('w')).rejects.toBeInstanceOf(ApiError)
 	})
 
 	it('answers nothing for a 204', async () => {

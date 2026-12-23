@@ -109,17 +109,20 @@ function Dashboard() {
 						<Skeleton className="h-8 w-16" />
 					) : (
 						<p className="text-h1">
-							{formatNumber(organizations.data?.length ?? 0)}
+							{organizations.data
+								? formatNumber(organizations.data.length)
+								: '—'}
 						</p>
 					)}
-					<p className="text-meta text-muted-foreground">
-						{formatNumber(
-							(organizations.data ?? []).filter(
-								(o) => o.relation === 'delegated'
-							).length
-						)}{' '}
-						por delegación
-					</p>
+					{organizations.data ? (
+						<p className="text-meta text-muted-foreground">
+							{formatNumber(
+								organizations.data.filter((o) => o.relation === 'delegated')
+									.length
+							)}{' '}
+							por delegación
+						</p>
+					) : null}
 				</Card>
 				<Card className="gap-2">
 					<CardDescription>Certificados por vencer</CardDescription>
@@ -127,14 +130,23 @@ function Dashboard() {
 						<Skeleton className="h-8 w-16" />
 					) : (
 						<p className={cn('text-h1', atRisk.length > 0 && 'text-warn')}>
-							{formatNumber(atRisk.length)}
+							{organizations.data ? formatNumber(atRisk.length) : '—'}
 						</p>
 					)}
-					<p className="text-meta text-muted-foreground">
-						de {formatNumber(certificates.length)} activos, en {SOON_DAYS} días
-					</p>
+					{organizations.data ? (
+						<p className="text-meta text-muted-foreground">
+							de {formatNumber(certificates.length)} activos, en {SOON_DAYS}{' '}
+							días
+						</p>
+					) : null}
 				</Card>
 			</div>
+
+			{organizations.error ? (
+				<FormError
+					message={errorMessage(organizations.error, 'leer las organizaciones')}
+				/>
+			) : null}
 
 			{usage.error ? (
 				<FormError message={errorMessage(usage.error, 'leer el uso')} />

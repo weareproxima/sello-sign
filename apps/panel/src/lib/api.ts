@@ -247,6 +247,9 @@ export type AuditFilters = {
 
 export type Page<T> = { items: T[]; next_cursor: string | null }
 
+/** The most items the API answers in a page (`?limit=`). */
+const MAX_PAGE = 100
+
 /** `POST /verifications`: the document comes back as text. */
 export type VerificationResult = {
 	valid: boolean
@@ -428,6 +431,26 @@ export function createApi(transport: Transport) {
 		return (text ? JSON.parse(text) : undefined) as T
 	}
 
+	/** The whole of a list, page after page. The pages of this panel search,
+	 * count and offer what it answers, so a list cut at its first page would
+	 * say that something that exists doesn't. The two that are read a page at a
+	 * time (`signatures`, `auditEvents`) answer their `Page`. */
+	async function all<T>(
+		path: string,
+		query: RequestOptions['query'] = {}
+	): Promise<T[]> {
+		const items: T[] = []
+		let cursor: string | null = null
+		do {
+			const page: Page<T> = await request<Page<T>>(path, {
+				query: { ...query, cursor },
+			})
+			items.push(...page.items)
+			cursor = page.next_cursor
+		} while (cursor)
+		return items
+	}
+
 	const w = (workspace: string) =>
 		`/workspaces/${encodeURIComponent(workspace)}`
 	const o = (workspace: string, organization: string) =>
@@ -436,10 +459,7 @@ export function createApi(transport: Transport) {
 	return {
 		request,
 		me: () => request<Me>('/me'),
-		selloOrganizations: () =>
-			request<SelloOrganization[] | { items: SelloOrganization[] }>(
-				'/me/sello-organizations'
-			).then(itemsOf),
+		selloOrganizations: () => all<SelloOrganization>('/me/sello-organizations'),
 		createWorkspace: (
 			body:
 				| { name: string; default_country: string }
@@ -455,15 +475,13 @@ export function createApi(transport: Transport) {
 				requests_per_minute?: number | null
 			}
 		) => request<Workspace>(w(id), { method: 'PATCH', body }),
-		members: (id: string) =>
-			request<Member[] | { items: Member[] }>(`${w(id)}/members`).then(itemsOf),
+		members: (id: string) => all<Member>(`${w(id)}/members`),
 		updateMemberRole: (id: string, userId: string, role: Role) =>
 			request<Member>(`${w(id)}/members/${encodeURIComponent(userId)}`, {
 				method: 'PATCH',
 				body: { role },
 			}),
-		invitations: (id: string) =>
-			request<{ items: Invitation[] }>(`${w(id)}/invitations`).then(itemsOf),
+		invitations: (id: string) => all<Invitation>(`${w(id)}/invitations`),
 		/** Answers the token once; the panel's server sends it by e-mail
 		 * (`server/invitations.ts`). */
 		createInvitation: (id: string, body: { email: string; role: Role }) =>
@@ -513,10 +531,10 @@ export function createApi(transport: Transport) {
 		usage: (id: string) => request<Usage>(`${w(id)}/usage`),
 
 		organizations: (workspace: string, relation?: Relation) =>
-			request<Organization[] | Page<Organization>>(
-				`${w(workspace)}/organizations`,
-				{ query: { relation } }
-			).then(itemsOf),
+			all<Organization>(`${w(workspace)}/organizations`, {
+				relation,
+				limit: MAX_PAGE,
+			}),
 		organization: (workspace: string, id: string) =>
 			request<Organization>(o(workspace, id)),
 		createOrganization: (
@@ -542,9 +560,7 @@ export function createApi(transport: Transport) {
 			request<void>(o(workspace, id), { method: 'DELETE' }),
 
 		certificates: (workspace: string, organization: string) =>
-			request<Certificate[] | { items: Certificate[] }>(
-				`${o(workspace, organization)}/certificates`
-			).then(itemsOf),
+			all<Certificate>(`${o(workspace, organization)}/certificates`),
 		uploadCertificate: (
 			workspace: string,
 			organization: string,
@@ -576,9 +592,7 @@ export function createApi(transport: Transport) {
 			),
 
 		delegations: (workspace: string, organization: string) =>
-			request<Delegation[] | { items: Delegation[] }>(
-				`${o(workspace, organization)}/delegations`
-			).then(itemsOf),
+			all<Delegation>(`${o(workspace, organization)}/delegations`),
 		createDelegation: (
 			workspace: string,
 			organization: string,
@@ -622,9 +636,7 @@ export function createApi(transport: Transport) {
 			}),
 
 		claimableOrganizations: (workspace: string) =>
-			request<Organization[] | { items: Organization[] }>(
-				`${w(workspace)}/claimable-organizations`
-			).then(itemsOf),
+			all<Organization>(`${w(workspace)}/claimable-organizations`),
 		claimOrganizations: (workspace: string, organizationIds: string[]) =>
 			request<unknown>(`${w(workspace)}/organization-claims`, {
 				method: 'POST',
@@ -632,9 +644,7 @@ export function createApi(transport: Transport) {
 			}),
 
 		apiKeys: (workspace: string) =>
-			request<ApiKey[] | { items: ApiKey[] }>(`${w(workspace)}/api-keys`).then(
-				itemsOf
-			),
+			all<ApiKey>(`${w(workspace)}/api-keys`, { limit: MAX_PAGE }),
 		createApiKey: (
 			workspace: string,
 			body: {
@@ -703,11 +713,6 @@ export function problemOf(parsed: Partial<Problem>, status: number): Problem {
 export function retryAfterOf(value: string | null): number | null {
 	if (!value || !/^\d+$/.test(value.trim())) return null
 	return Number(value.trim())
-}
-
-/** Lists come as an array or as a page; the pages want the array. */
-function itemsOf<T>(value: T[] | { items: T[] }): T[] {
-	return Array.isArray(value) ? value : (value?.items ?? [])
 }
 
 export type Api = ReturnType<typeof createApi>
