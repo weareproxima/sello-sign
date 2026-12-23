@@ -35,6 +35,10 @@ for await (const org of sign.organizations.list({ relation: 'owned' })) {
 
 - **El espacio:** las rutas de un espacio van con `self`, el de la clave. Otro,
   con `new SelloSign({ workspace })` o `{ workspace }` en una petición.
+- **Su propia instalación:** su dirección, en `new SelloSign({ baseURL })` o en
+  `SELLO_SIGN_BASE_URL`; para una sola petición, `{ baseURL, apiKey }`, con la
+  clave de esa instalación. [Cómo instalarla](https://github.com/weareproxima/sello-sign/blob/main/docs/self-hosted.md)
+  en su red, para firmar también sin internet.
 - **El documento:** un objeto se envía con `JSON.stringify`, con sus miembros
   en su orden; un texto o un `Uint8Array`, byte a byte, como XML si empieza por
   `<` y como JSON si no.

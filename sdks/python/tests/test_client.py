@@ -7,6 +7,8 @@ from unittest import mock
 import httpx
 
 from sello_sign import (
+    DEFAULT_BASE_URL,
+    APIConnectionError,
     APIError,
     AsyncSelloSign,
     AuthenticationError,
@@ -19,7 +21,7 @@ from sello_sign import (
     UnprocessableEntityError,
 )
 
-from .fake import KEY, ORG, SIGNED, Sign, organization, problem
+from .fake import KEY, ORG, OTHER_KEY, SIGNED, Sign, organization, problem
 
 
 class SyncTest(unittest.TestCase):
@@ -62,6 +64,52 @@ class SyncTest(unittest.TestCase):
         self.client.organizations.retrieve(ORG, workspace="W2")
         self.make(workspace="W3").organizations.retrieve(ORG)
         self.assertEqual([r.url.path.split("/")[2] for r in self.sign.received], ["self", "W2", "W3"])
+
+    def sent(self) -> list[tuple[str, str]]:
+        return [(f"{r.url.scheme}://{r.url.netloc.decode()}", r.headers["x-api-key"]) for r in self.sign.received]
+
+    def test_a_requests_own_url_and_key_are_only_for_that_request(self) -> None:
+        self.sign.on("POST", "/signatures", {"json": SIGNED})
+        self.client.signatures.sign(ORG, {}, base_url="http://192.0.2.20:4441/", api_key=OTHER_KEY)
+        self.client.signatures.sign(ORG, {})
+        # The same installation at another address: the client's key.
+        self.client.signatures.sign(ORG, {}, base_url="http://192.0.2.20:4441")
+        self.assertEqual(self.sent(), [
+            ("http://192.0.2.20:4441", OTHER_KEY),
+            ("https://sign.test", KEY),
+            ("http://192.0.2.20:4441", KEY),
+        ])
+        self.assertEqual({r.url.path for r in self.sign.received}, {"/signatures"})
+
+    def test_a_requests_own_url_is_for_every_page_of_a_list(self) -> None:
+        self.sign.on(
+            "GET", "/workspaces/self/organizations",
+            {"json": {"items": [organization("A")], "next_cursor": "c2"}},
+            {"json": {"items": [organization("B")], "next_cursor": None}},
+        )
+        ids = [o["id"] for o in self.client.organizations.list(base_url="http://192.0.2.20:4441", api_key=OTHER_KEY)]
+        self.assertEqual(ids, ["A", "B"])
+        self.assertEqual(self.sent(), [("http://192.0.2.20:4441", OTHER_KEY)] * 2)
+
+    def test_an_empty_url_is_none_and_an_empty_key_an_error(self) -> None:
+        self.sign.on("GET", "/workspaces/self", {"json": {"id": "W"}})
+        self.client.workspaces.retrieve(base_url="")
+        with self.assertRaises(SelloSignError):
+            self.client.workspaces.retrieve(base_url="http://192.0.2.20:4441", api_key="")
+        self.assertEqual(self.sent(), [("https://sign.test", KEY)])
+        with mock.patch.dict(os.environ, {"SELLO_SIGN_BASE_URL": ""}):
+            self.assertEqual(SelloSign(api_key=KEY)._core.base_url, DEFAULT_BASE_URL)
+        with mock.patch.dict(os.environ, {"SELLO_SIGN_BASE_URL": "https://mine.test"}):
+            self.assertEqual(SelloSign(api_key=KEY, base_url="")._core.base_url, "https://mine.test")
+
+    def test_an_error_says_which_sign_didnt_answer(self) -> None:
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("refused")
+
+        client = SelloSign(api_key=KEY, http_client=httpx.Client(transport=httpx.MockTransport(refuse)))
+        with self.assertRaises(APIConnectionError) as caught:
+            client.signatures.sign(ORG, {}, base_url="http://192.0.2.20:4441")
+        self.assertEqual(str(caught.exception), "POST http://192.0.2.20:4441/signatures: refused")
 
     def test_signing_a_json_document_with_its_organization(self) -> None:
         self.sign.on("POST", "/signatures", {"json": SIGNED})

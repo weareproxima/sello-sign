@@ -7,7 +7,7 @@
 //	signed, err := client.Signatures.Sign(ctx, "06140101011011", dte)
 //
 // Every operation takes Options after its arguments, the same ones
-// NewClient takes: WithWorkspace, WithTimeout, WithMaxRetries… An error
-// Sello Sign answers is an *Error, whose Problem says which one (compare
-// its Type with the Problem… constants).
+// NewClient takes: WithBaseURL, WithWorkspace, WithTimeout… An error Sello
+// Sign answers is an *Error, whose Problem says which one (compare its Type
+// with the Problem… constants).
 package sign

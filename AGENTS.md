@@ -70,6 +70,12 @@ el plan y su estado, en [`docs/rebuild.md`](docs/rebuild.md).
   que toca una ruta de las claves pide `bun sdks/codegen/main.ts` en el mismo
   cambio, o su `--check` falla. Su [`AGENTS.md`](sdks/AGENTS.md).
 - [`docs/deploy.md`](docs/deploy.md): el despliegue de la nube (el panel en Workers, el API y la base en Dokploy), sus variables y su orden.
+- `self-hosted/`: el compose de una instalación propia, el API con su Postgres
+  y sin el panel, para quien firma en su red, también sin internet. Su guía,
+  [`docs/self-hosted.md`](docs/self-hosted.md), es para quien la instala: lo
+  que cambie en la consola de `cmd/api`, en sus variables obligatorias o en
+  cómo un SDK recibe la dirección se cambia también ahí. El `compose.yml` de
+  la raíz es otra cosa, las bases de desarrollo.
 - `tools/vectors`: genera las firmas de referencia con los firmadores de TS de
   `../sign-old`, con la hora y el azar fijos
   (`cd tools/vectors && bun run gen.ts [países]`; dos corridas dan los mismos

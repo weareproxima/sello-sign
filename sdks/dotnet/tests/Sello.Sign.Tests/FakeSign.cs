@@ -8,6 +8,7 @@ namespace Sello.Sign.Tests;
 public sealed class FakeSign : HttpMessageHandler
 {
     public const string Key = "sign_test_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+    public const string OtherKey = "sign_prod_9876543210abcdefghijklmnopqrstuvwxyzABCDEFG";
     public const string Org = "0193a0b1-0000-7000-8000-00000000000a";
     private readonly Dictionary<string, Queue<Answer>> _routes = new();
     public List<(HttpRequestMessage Request, byte[] Body)> Received { get; } = new();

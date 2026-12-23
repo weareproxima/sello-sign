@@ -111,13 +111,13 @@ impl ClientBuilder {
                         .into(),
                 )
             })?;
+        // An empty URL is none: `SELLO_SIGN_BASE_URL=` in a .env file.
         let base_url = self
             .base_url
+            .filter(|u| !u.is_empty())
             .or_else(|| std::env::var("SELLO_SIGN_BASE_URL").ok())
             .filter(|u| !u.is_empty())
-            .unwrap_or_else(|| DEFAULT_BASE_URL.into())
-            .trim_end_matches('/')
-            .to_string();
+            .unwrap_or_else(|| DEFAULT_BASE_URL.into());
         Ok(Client {
             inner: Arc::new(Inner {
                 http: self.http.unwrap_or_default(),
@@ -166,10 +166,21 @@ impl Client {
 
     async fn send(&self, spec: Spec, opts: &Opts) -> Result<reqwest::Response> {
         let inner = &self.inner;
+        let api_key = opts.api_key.as_deref().unwrap_or(&inner.api_key);
+        if api_key.is_empty() {
+            return Err(Error::Config(
+                "no API key: the request's api_key is empty".into(),
+            ));
+        }
+        let base_url = opts
+            .base_url
+            .as_deref()
+            .filter(|u| !u.is_empty())
+            .unwrap_or(&inner.base_url);
         let workspace = opts.workspace.as_deref().unwrap_or(&inner.workspace);
         let mut url = format!(
             "{}{}",
-            inner.base_url,
+            base_url.trim_end_matches('/'),
             spec.path.replacen("{workspace_id}", &seg(workspace), 1)
         );
         if !spec.query.is_empty() {
@@ -187,7 +198,7 @@ impl Client {
                 h.insert(k, v);
             }
         };
-        set(&mut headers, "x-api-key", &inner.api_key);
+        set(&mut headers, "x-api-key", api_key);
         set(&mut headers, "accept", "application/json");
         set(
             &mut headers,
@@ -488,6 +499,8 @@ impl Query {
 
 #[derive(Clone, Default)]
 struct Opts {
+    base_url: Option<String>,
+    api_key: Option<String>,
     workspace: Option<String>,
     timeout: Option<Duration>,
     max_retries: Option<u32>,
@@ -555,6 +568,18 @@ pub struct Request<'a, O: Output> {
 }
 
 impl<'a, O: Output> Request<'a, O> {
+    /// This request's Sello Sign, instead of the client's: its URL. A key is
+    /// of the installation that made it, so another installation's URL goes
+    /// with its own [`api_key`](Self::api_key).
+    pub fn base_url(mut self, url: impl Into<String>) -> Self {
+        self.opts.base_url = Some(url.into());
+        self
+    }
+    /// This request's API key, instead of the client's.
+    pub fn api_key(mut self, key: impl Into<String>) -> Self {
+        self.opts.api_key = Some(key.into());
+        self
+    }
     /// This request's workspace, instead of the client's.
     pub fn workspace(mut self, id: impl Into<String>) -> Self {
         self.opts.workspace = Some(id.into());

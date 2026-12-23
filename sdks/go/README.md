@@ -39,6 +39,11 @@ for org, err := range client.Organizations.ListAutoPaging(ctx, &sign.Organizatio
 
 - **El espacio:** las rutas de un espacio van con `self`, el de la clave.
   Otro, con `sign.WithWorkspace(id)`, en el cliente o en una petición.
+- **Su propia instalación:** su dirección, con `sign.WithBaseURL(url)` o en
+  `SELLO_SIGN_BASE_URL`; para una sola petición, `sign.WithBaseURL(url)` y
+  `sign.WithAPIKey(clave)`, con la clave de esa instalación.
+  [Cómo instalarla](https://github.com/weareproxima/sello-sign/blob/main/docs/self-hosted.md)
+  en su red, para firmar también sin internet.
 - **El documento:** un `string` o un `[]byte` se envían byte a byte, como XML
   si empiezan por `<` y como JSON si no; un `json.RawMessage`, como JSON; otro
   valor, con `encoding/json` (sin escapar `<`, `>` ni `&`). Un `map` ordena sus

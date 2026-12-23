@@ -13,3 +13,6 @@ En reconstrucción: el API en Go (`apps/api`) y el panel en TanStack Start
 
 Sus SDK, para integrarlo con una clave de API en TypeScript, Go, Python, .NET y
 Rust, están en [`sdks/`](sdks/README.md), con su propia licencia, MIT.
+
+Para firmar en su propia red, también sin internet,
+[`docs/self-hosted.md`](docs/self-hosted.md).

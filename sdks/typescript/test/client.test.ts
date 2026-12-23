@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
+	APIConnectionError,
 	APIError,
 	AuthenticationError,
 	ConflictError,
@@ -84,6 +85,94 @@ describe('the client', () => {
 			`/workspaces/W2/organizations/${ORG}`,
 			`/workspaces/W3/organizations/${ORG}`,
 		])
+	})
+})
+
+describe("a request's own Sello Sign", () => {
+	const OTHER = 'sign_prod_9876543210abcdefghijklmnopqrstuvwxyzABCDEFG'
+	let other: ReturnType<typeof fakeSign>
+	beforeEach(() => {
+		other = fakeSign()
+	})
+	afterEach(() => other.stop())
+	const keys = (s: ReturnType<typeof fakeSign>) =>
+		s.received.map((r) => r.headers.get('x-api-key'))
+
+	test('its URL and its key, only for that request', async () => {
+		sign.on('POST', '/signatures', { json: SIGNED })
+		other.on('POST', '/signatures', { json: SIGNED })
+		await client.signatures.sign(
+			ORG,
+			{},
+			{ baseURL: other.url + '/', apiKey: OTHER }
+		)
+		expect(keys(other)).toEqual([OTHER])
+		expect(sign.received).toHaveLength(0)
+		await client.signatures.sign(ORG, {})
+		expect(keys(sign)).toEqual([KEY])
+		// The same installation at another address: the client's key.
+		await client.signatures.sign(ORG, {}, { baseURL: other.url })
+		expect(keys(other)).toEqual([OTHER, KEY])
+	})
+
+	test('for every page of a list', async () => {
+		other.on(
+			'GET',
+			'/workspaces/self/organizations',
+			{ json: { items: [org('A')], next_cursor: 'c2' } },
+			{ json: { items: [org('B')], next_cursor: null } }
+		)
+		const ids: string[] = []
+		for await (const o of client.organizations.list(
+			{},
+			{ baseURL: other.url, apiKey: OTHER }
+		))
+			ids.push(o.id)
+		expect(ids).toEqual(['A', 'B'])
+		expect(keys(other)).toEqual([OTHER, OTHER])
+		expect(sign.received).toHaveLength(0)
+	})
+
+	test('an empty URL is none; an empty key, an error', async () => {
+		sign.on('GET', '/workspaces/self', { json: { id: 'W' } })
+		await client.workspaces.retrieve({ baseURL: '' })
+		expect(sign.received).toHaveLength(1)
+		await expect(
+			client.workspaces.retrieve({ baseURL: other.url, apiKey: '' })
+		).rejects.toBeInstanceOf(SelloSignError)
+		expect(other.received).toHaveLength(0)
+
+		const before = process.env.SELLO_SIGN_BASE_URL
+		const sent: string[] = []
+		const stub = (async (url: URL) => {
+			sent.push(url.origin)
+			return Response.json({ id: 'W' })
+		}) as unknown as typeof fetch
+		try {
+			process.env.SELLO_SIGN_BASE_URL = ''
+			const cloud = new SelloSign({ apiKey: KEY, fetch: stub })
+			await cloud.workspaces.retrieve()
+			process.env.SELLO_SIGN_BASE_URL = 'http://sign.test:4441'
+			const mine = new SelloSign({ apiKey: KEY, baseURL: '', fetch: stub })
+			await mine.workspaces.retrieve()
+		} finally {
+			if (before === undefined) delete process.env.SELLO_SIGN_BASE_URL
+			else process.env.SELLO_SIGN_BASE_URL = before
+		}
+		expect(sent).toEqual([
+			'https://api.sign.sello.tax',
+			'http://sign.test:4441',
+		])
+	})
+
+	test("an error says which one didn't answer", async () => {
+		const { url } = other
+		await other.stop()
+		const err = await client.signatures
+			.sign(ORG, {}, { baseURL: url, apiKey: OTHER })
+			.catch((e: unknown) => e)
+		expect(err).toBeInstanceOf(APIConnectionError)
+		expect((err as Error).message).toStartWith(`POST ${url}/signatures: `)
 	})
 })
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -168,6 +169,92 @@ func TestTheWorkspaceIsTheKeysUnlessItsGivenAnother(t *testing.T) {
 	}
 	if strings.Join(paths, ",") != "self,W2,W3" {
 		t.Errorf("workspaces = %v", paths)
+	}
+}
+
+func TestARequestsOwnURLAndKeyAreOnlyForThatRequest(t *testing.T) {
+	const otherKey = "sign_prod_9876543210abcdefghijklmnopqrstuvwxyzABCDEFG"
+	p, c := newSign(t)
+	other, _ := newSign(t)
+	keys := func(s *fakeSign) string {
+		var ks []string
+		for _, r := range s.all() {
+			ks = append(ks, r.header.Get("X-API-Key"))
+		}
+		return strings.Join(ks, ",")
+	}
+	ctx := context.Background()
+	sign := func(opts ...Option) {
+		t.Helper()
+		if _, err := c.Signatures.Sign(ctx, testOrg, map[string]any{}, opts...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.on("POST", "/signatures", answer{json: testSigned})
+	other.on("POST", "/signatures", answer{json: testSigned})
+	sign(WithBaseURL(other.URL+"/"), WithAPIKey(otherKey))
+	if keys(p) != "" || keys(other) != otherKey {
+		t.Errorf("the client's: %q, the request's: %q", keys(p), keys(other))
+	}
+	sign()
+	// The same installation at another address: the client's key.
+	sign(WithBaseURL(other.URL))
+	if keys(p) != testKey || keys(other) != otherKey+","+testKey {
+		t.Errorf("the client's: %q, the request's: %q", keys(p), keys(other))
+	}
+
+	// Every page of a list.
+	other.on("GET", "/workspaces/self/organizations",
+		answer{json: map[string]any{"items": []any{testOrganization("A")}, "next_cursor": "c2"}},
+		answer{json: map[string]any{"items": []any{testOrganization("B")}, "next_cursor": nil}},
+	)
+	n := 0
+	for _, err := range c.Organizations.ListAutoPaging(ctx, nil, WithBaseURL(other.URL), WithAPIKey(otherKey)) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		n++
+	}
+	if n != 2 || !strings.HasSuffix(keys(other), otherKey+","+otherKey) || keys(p) != testKey {
+		t.Errorf("%d organizations; the client's: %q, the request's: %q", n, keys(p), keys(other))
+	}
+}
+
+func TestAnEmptyURLIsNoneAndAnEmptyKeyAnError(t *testing.T) {
+	p, c := newSign(t)
+	other, _ := newSign(t)
+	p.on("GET", "/workspaces/self", answer{json: map[string]any{"id": "W"}})
+	ctx := context.Background()
+	if _, err := c.Workspaces.Retrieve(ctx, WithBaseURL("")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SELLO_SIGN_BASE_URL", p.URL)
+	if _, err := NewClient(WithAPIKey(testKey), WithBaseURL("")).Workspaces.Retrieve(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(p.all()); n != 2 {
+		t.Errorf("%d requests", n)
+	}
+	if _, err := c.Workspaces.Retrieve(ctx, WithBaseURL(other.URL), WithAPIKey("")); err == nil || !strings.Contains(err.Error(), "no API key") {
+		t.Errorf("err = %v", err)
+	}
+	if n := len(other.all()); n != 0 {
+		t.Errorf("%d requests with no key", n)
+	}
+	t.Setenv("SELLO_SIGN_BASE_URL", "")
+	if got := NewClient().config(nil).baseURL; got != DefaultBaseURL {
+		t.Errorf("without a URL: %q", got)
+	}
+}
+
+func TestAnErrorSaysWhichSignDidntAnswer(t *testing.T) {
+	_, c := newSign(t)
+	other, _ := newSign(t)
+	other.Close()
+	_, err := c.Signatures.Sign(context.Background(), testOrg, map[string]any{}, WithBaseURL(other.URL))
+	var e *url.Error
+	if !errors.As(err, &e) || !strings.Contains(err.Error(), other.URL+"/signatures") {
+		t.Errorf("err = %v", err)
 	}
 }
 

@@ -4,7 +4,8 @@ Cómo se publica Sello Sign en la nube de Sello: el panel en Cloudflare Workers,
 el API en el VPS con Dokploy (un contenedor) y una sola base, en el
 Postgres de Dokploy (desde el 2026-12-22; antes, en Neon, y no se migró nada). Una
 instalación propia usa las mismas piezas como quiera (el panel también corre
-en Node: `bun run build` y `bun run start`).
+en Node: `bun run build` y `bun run start`); la del API solo, para firmar en la
+red de un negocio, en [`self-hosted.md`](self-hosted.md).
 
 | Pieza | Dónde                                                                             | Qué se publica                                                                                        |
 | ----- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |

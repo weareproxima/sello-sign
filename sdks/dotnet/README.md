@@ -39,6 +39,11 @@ await foreach (var org in sign.Organizations.ListAutoPagingAsync(new Organizatio
 
 - **El espacio:** las rutas de un espacio van con `self`, el de la clave.
   Otro, con `SelloSignClientOptions.Workspace` o `RequestOptions.Workspace`.
+- **Su propia instalación:** su dirección, en `SelloSignClientOptions.BaseUrl` o
+  en `SELLO_SIGN_BASE_URL`; para una sola petición, `RequestOptions.BaseUrl` y
+  `RequestOptions.ApiKey`, con la clave de esa instalación.
+  [Cómo instalarla](https://github.com/weareproxima/sello-sign/blob/main/docs/self-hosted.md)
+  en su red, para firmar también sin internet.
 - **El documento:** un `string` o un `byte[]` se envían byte a byte, como XML
   si empiezan por `<` y como JSON si no; otro valor —un `JsonNode`, un
   `JsonElement`, un objeto— se serializa con `System.Text.Json`, con sus
