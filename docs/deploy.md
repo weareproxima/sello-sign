@@ -65,7 +65,7 @@ se cambian a la vez en el cobro.
 
 **Los avisos** (desde el 2026-11-20; `docs/rebuild.md`, «Estado › API»): el
 API escribe cada hora a quien administra cada espacio por los certificados por
-vencer y el uso del plan. En la nube salen por SMTP con Recado (desde el
+vencer y el uso del plan, y al contacto de cada organización por los suyos. En la nube salen por SMTP con Recado (desde el
 2026-12-10; antes, Resend): `sign.sello.tax` es un dominio de Recado
 (organización Proxima AI LLC) con la cuenta `no-reply@sign.sello.tax`, y
 `SMTP_URL` es `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`

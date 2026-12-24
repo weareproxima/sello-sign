@@ -127,6 +127,10 @@ export interface Organization {
 	name: string
 	tax_id: string
 	country: string
+	/**
+	 * Recibe por correo los avisos de los certificados de la organización por
+	 * vencer, además de quien administra el espacio.
+	 */
 	contact_email: string | null
 	relation: OrganizationRelation
 	sello_workspace_id: string | null
@@ -156,6 +160,10 @@ export interface OrganizationInput {
 	name: string
 	tax_id: string
 	country: string
+	/**
+	 * Recibe por correo los avisos de los certificados de la organización por
+	 * vencer, además de quien administra el espacio.
+	 */
 	contact_email?: string | null
 	sello_workspace_id?: string | null
 }
@@ -171,6 +179,10 @@ export type OrganizationsListRelation = 'owned' | 'delegated'
 
 export interface OrganizationUpdate {
 	name?: string
+	/**
+	 * Recibe por correo los avisos de los certificados de la organización por
+	 * vencer, además de quien administra el espacio.
+	 */
 	contact_email?: string | null
 	sello_workspace_id?: string | null
 }

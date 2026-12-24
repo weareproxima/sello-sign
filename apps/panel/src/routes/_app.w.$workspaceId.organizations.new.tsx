@@ -9,6 +9,7 @@ import { ActionError } from '#/components/limit-alert'
 import { FormField, Page, PageHeader } from '#/components/page'
 import { api } from '#/lib/api'
 import { taxIdLabel } from '#/lib/countries'
+import { CONTACT_EMAIL_HELP } from '#/lib/organization'
 import { useWorkspace } from '#/lib/workspace'
 
 export const Route = createFileRoute('/_app/w/$workspaceId/organizations/new')({
@@ -94,7 +95,7 @@ function NewOrganization() {
 					<FormField
 						label="Correo de contacto"
 						htmlFor="email"
-						help="Opcional. Quien recibe los avisos de la organización, como un certificado por vencer."
+						help={`Opcional. ${CONTACT_EMAIL_HELP}`}
 					>
 						<Input
 							id="email"

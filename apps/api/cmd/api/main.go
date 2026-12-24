@@ -222,7 +222,21 @@ func serve() error {
 		slog.Warn("neither SMTP_URL nor RESEND_API_KEY is set: the notices (certificates about to expire, the plan's usage) are written to the log instead of e-mailed")
 	}
 	notifier := &notices.Notifier{Source: db, Mail: sender, PanelURL: cfg.PanelURL, Platform: cfg.PlatformWorkspace}
-	go notifier.Run(ctx, time.Now)
+	if cfg.Cloud {
+		notifier.Support = notices.CloudSupport
+	}
+	notified := make(chan struct{})
+	go func() {
+		defer close(notified)
+		notifier.Run(ctx, time.Now)
+	}()
+	// Before the database closes, the notice being sent is recorded, or the
+	// next server would send it again. Closing it waits for the notifier
+	// anyway: it holds a connection while it runs.
+	defer func() {
+		stop()
+		<-notified
+	}()
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

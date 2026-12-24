@@ -797,8 +797,10 @@ con las del contrato).
   `workspace_usage` (su suma por espacio, ambiente y mes, en una fila que se
   lee en cada firma; la lleva un _trigger_ de `usage_counters`, así que no se
   aparta de lo que se reporta a billing), `certificate_notices` y
-  `usage_notices` (migración `0004`: los avisos que ya salieron; abajo) y
-  `audit_events` (migración `0005`: la bitácora de auditoría; abajo).
+  `usage_notices` (migración `0004`: los avisos que ya salieron; abajo),
+  `audit_events` (migración `0005`: la bitácora de auditoría; abajo) y
+  `certificate_contact_notices` (migración `0006`: los que salieron al
+  contacto de una organización; abajo).
 - **Los límites** (desde el 2026-11-20, migración `0003`; la semántica, en
   `../sello/apps/api/internal/billing/domain/sign.go`): se aplican al firmar,
   en el espacio que firma, también con una organización delegada
@@ -959,7 +961,7 @@ con las del contrato).
   contó. Una tarea la borra cada hora, en lotes de 5000 y bajo un _advisory
   lock_, por el id (UUIDv7, ordenado por tiempo), con el índice que ya existía.
   Lo contado en `usage_counters` se queda: se cobra.
-- **Los avisos** (desde el 2026-11-20, migración `0004`;
+- **Los avisos** (desde el 2026-11-20, migraciones `0004` y `0006`;
   `internal/notices`, con el correo en `internal/mail`): el API escribe por
   su cuenta, igual en la nube que en una instalación propia, lo que un
   espacio tiene que atender antes de que deje de firmar. Una tarea, un minuto
@@ -991,9 +993,31 @@ con las del contrato).
     plan admite, por su cuenta de Sello), al correo que dio el último token
     del panel de cada uno (`users.email`), sin repetir uno. Quien nunca entró
     al panel no tiene correo aquí y no recibe nada; un `member`, tampoco.
+  - **El contacto de la organización** (desde el 2026-12-24, migración
+    `0006`): su correo de contacto (`organizations.contact_email`) recibe los
+    de los certificados, con los mismos umbrales, en un correo aparte que solo
+    habla de las organizaciones del espacio que tienen ese contacto. Hasta
+    entonces el campo se guardaba y el formulario lo prometía, pero no le
+    llegaba nada (sign-old sí le escribía). Si ya administra el espacio,
+    recibe solo el del espacio. Se apunta aparte
+    (`certificate_contact_notices`), así que un fallo de un lado no repite el
+    del otro. Los del uso son del espacio, y no le llegan.
+    - Puede ser alguien de fuera, sin cuenta: el texto dice qué hace Sello
+      Sign, de quién es el certificado, quién puede cambiarlo y cómo dejar de
+      recibirlo (en la nube, también escribiendo a `hola@sello.tax`,
+      `notices.CloudSupport`, por si no conoce al espacio).
+    - Nadie comprobó esa dirección, así que lo que se le puede mandar tiene
+      límites. Los nombres van sin nada que un cliente de correo vuelva
+      enlace, sin saltos de línea y cortados a 100 caracteres (`plainName`), y
+      nunca en el asunto. Quien reemplaza a otro contacto recibe lo que aún no
+      salió. Y el mismo umbral de un ambiente de una organización sale a lo
+      más una vez cada 7 días (`ContactEvery`), aunque se suba otro
+      certificado o se borre el anterior. Lo que queda abierto: borrar la
+      organización y crear otra empieza de nuevo (cada una queda en la
+      bitácora).
   - **Las delegaciones:** el aviso de un certificado va solo al espacio dueño
-    de la organización, el que sube sus certificados. Un espacio delegado no
-    lo recibe: no siempre puede leerlos (`certificates:read`) ni cambiarlos,
+    de la organización, el que sube sus certificados, y a su contacto. Un
+    espacio delegado no lo recibe: no siempre puede leerlos (`certificates:read`) ni cambiarlos,
     y así cada certificado avisa una vez. El uso sí es del espacio que firma,
     también con una organización delegada: ahí se cuenta.
   - **Quién no:** el espacio de la plataforma (`SIGN_PLATFORM_WORKSPACE_ID`):
@@ -1005,7 +1029,8 @@ con las del contrato).
     un correo por destinatario, en texto y en HTML simple, sin imágenes ni
     seguimiento, y uno cada 600 ms (el límite de Resend es de la cuenta, que
     comparte el panel); sin ella, al log, como el panel. Un aviso se apunta
-    (`certificate_notices`, `usage_notices`) solo después de que Resend lo
+    (`certificate_notices`, `certificate_contact_notices`, `usage_notices`)
+    solo después de que Resend lo
     aceptó para cada destinatario, o lo rechazó para siempre (un 400 o un 422:
     una dirección inválida) y lo aceptó para otro; si no, se intenta otra vez
     la hora siguiente, con la misma `Idempotency-Key` por aviso y
@@ -1016,14 +1041,17 @@ con las del contrato).
     dirección, salvo el log de una instalación sin Resend, que es el correo.
   - **Lo que se guarda:** de cada aviso, el certificado o el espacio, el
     ambiente, el mes, el umbral, el límite y cuándo salió; nunca los
-    destinatarios ni el texto. Las filas de un certificado se van con él; las
-    del uso, al empezar el segundo mes después del suyo (la misma tarea).
+    destinatarios ni el texto. Las filas de un certificado se van con él, las
+    del contacto, con la organización, y las del uso, al empezar el segundo mes después del suyo (la misma tarea).
   - **Probado:** los umbrales (sus bordes, lo que ya salió, cada plan), los
     textos exactos de cada aviso y su HTML escapado, la vuelta con una base y
     un correo falsos (un correo por espacio, cada destinatario con su clave,
     lo que no se repite, los reintentos con el mismo mensaje y la misma
     clave, una dirección rechazada, nadie a quien escribir, otra instancia
-    con el bloqueo), el envío contra un Resend falso (la petición, cada
+    con el bloqueo; del contacto, a quién y de qué organizaciones, quien
+    administra el espacio, uno nuevo, uno que reemplaza a otro, el fallo de
+    cada lado, otro certificado en la misma semana y los nombres con enlaces;
+    un servidor que se detiene a medio envío), el envío contra un Resend falso (la petición, cada
     respuesta, el intervalo) y, con `POSTGRES_TEST_URL`
     (`internal/notices/integration_test.go`), los destinatarios de cada
     espacio (los roles, sin correo, los asientos que el plan admite, la misma

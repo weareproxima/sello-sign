@@ -148,10 +148,12 @@ type Limits struct {
 type Organization struct {
 	ID string `json:"id"`
 	// El espacio dueño.
-	WorkspaceID      string               `json:"workspace_id"`
-	Name             string               `json:"name"`
-	TaxID            string               `json:"tax_id"`
-	Country          string               `json:"country"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	TaxID       string `json:"tax_id"`
+	Country     string `json:"country"`
+	// Recibe por correo los avisos de los certificados de la organización por
+	// vencer, además de quien administra el espacio.
 	ContactEmail     Nullable[string]     `json:"contact_email,omitzero"`
 	Relation         OrganizationRelation `json:"relation"`
 	SelloWorkspaceID Nullable[string]     `json:"sello_workspace_id,omitzero"`
@@ -178,9 +180,11 @@ type OrganizationDelegation struct {
 
 // OrganizationInput:
 type OrganizationInput struct {
-	Name             string           `json:"name"`
-	TaxID            string           `json:"tax_id"`
-	Country          string           `json:"country"`
+	Name    string `json:"name"`
+	TaxID   string `json:"tax_id"`
+	Country string `json:"country"`
+	// Recibe por correo los avisos de los certificados de la organización por
+	// vencer, además de quien administra el espacio.
 	ContactEmail     Nullable[string] `json:"contact_email,omitzero"`
 	SelloWorkspaceID Nullable[string] `json:"sello_workspace_id,omitzero"`
 }
@@ -209,7 +213,9 @@ const (
 
 // OrganizationUpdate:
 type OrganizationUpdate struct {
-	Name             string           `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Recibe por correo los avisos de los certificados de la organización por
+	// vencer, además de quien administra el espacio.
 	ContactEmail     Nullable[string] `json:"contact_email,omitzero"`
 	SelloWorkspaceID Nullable[string] `json:"sello_workspace_id,omitzero"`
 }

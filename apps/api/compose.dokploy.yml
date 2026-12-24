@@ -71,7 +71,8 @@ services:
       BILLING_TOKEN: ${BILLING_TOKEN:?falta BILLING_TOKEN en el Environment de Dokploy}
       BILLING_PUSH_TOKEN: ${BILLING_PUSH_TOKEN:?falta BILLING_PUSH_TOKEN en el Environment de Dokploy}
       # The hourly notices to who administers each space (certificates
-      # about to expire, the plan's usage): Recado's submission as
+      # about to expire, the plan's usage) and to each organization's contact
+      # (its certificates): Recado's submission as
       # no-reply@sign.sello.tax,
       # smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465, and
       # their sender. Without SMTP_URL (nor RESEND_API_KEY, which it goes

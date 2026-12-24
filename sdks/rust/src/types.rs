@@ -294,6 +294,8 @@ pub struct Organization {
     pub name: String,
     pub tax_id: String,
     pub country: String,
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de
+    /// quien administra el espacio.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -348,6 +350,8 @@ pub struct OrganizationInput {
     pub name: String,
     pub tax_id: String,
     pub country: String,
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de
+    /// quien administra el espacio.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -425,6 +429,8 @@ impl std::fmt::Display for OrganizationsListRelation {
 pub struct OrganizationUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de
+    /// quien administra el espacio.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

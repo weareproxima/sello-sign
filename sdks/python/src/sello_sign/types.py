@@ -134,6 +134,9 @@ class Organization(TypedDict):
     tax_id: str
     country: str
     contact_email: str | None
+    """Recibe por correo los avisos de los certificados de la organización por vencer,
+    además de quien administra el espacio.
+    """
     relation: OrganizationRelation
     sello_workspace_id: str | None
     delegation: OrganizationDelegation | None
@@ -160,6 +163,9 @@ class OrganizationInput(TypedDict):
     tax_id: str
     country: str
     contact_email: NotRequired[str | None]
+    """Recibe por correo los avisos de los certificados de la organización por vencer,
+    además de quien administra el espacio.
+    """
     sello_workspace_id: NotRequired[str | None]
 
 
@@ -177,6 +183,9 @@ OrganizationsListRelation = Literal["owned", "delegated"]
 class OrganizationUpdate(TypedDict):
     name: NotRequired[str]
     contact_email: NotRequired[str | None]
+    """Recibe por correo los avisos de los certificados de la organización por vencer,
+    además de quien administra el espacio.
+    """
     sello_workspace_id: NotRequired[str | None]
 
 

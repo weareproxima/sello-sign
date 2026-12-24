@@ -280,6 +280,8 @@ propia) no hay ninguno salvo los que se configuren: los de la consola
   (`sign`, `certificates:read` y `certificates:write`); nunca crea una
   segunda; si esa organización tiene otro NIT u otro país que los pedidos,
   `409 organization-mismatch`. Desde cualquier otro espacio sigue siendo `409`.
+  `contact_email` recibe por correo los avisos de los certificados de la
+  organización por vencer, además de quien administra el espacio.
 - `GET`, `PATCH` (`{ "name", "contact_email", "sello_workspace_id" }`; el
   país y el NIT no cambian) y `DELETE /workspaces/{w}/organizations/{o}`. Solo
   el dueño cambia o borra; borrar con delegaciones vivas es

@@ -13,7 +13,11 @@ import { Confirm } from '#/components/confirm'
 import { FormError, FormField, Mono } from '#/components/page'
 import { api, errorMessage, type Organization } from '#/lib/api'
 import { notify } from '#/lib/notify'
-import { organizationKey, useOrganization } from '#/lib/organization'
+import {
+	CONTACT_EMAIL_HELP,
+	organizationKey,
+	useOrganization,
+} from '#/lib/organization'
 import { useWorkspace } from '#/lib/workspace'
 
 export const Route = createFileRoute(
@@ -106,7 +110,11 @@ function Settings({ organization }: { organization: Organization }) {
 							onChange={(e) => setName(e.target.value)}
 						/>
 					</FormField>
-					<FormField label="Correo de contacto" htmlFor="email">
+					<FormField
+						label="Correo de contacto"
+						htmlFor="email"
+						help={CONTACT_EMAIL_HELP}
+					>
 						<Input
 							id="email"
 							type="email"

@@ -154,16 +154,38 @@ confianza, deje `127.0.0.1` y ponga delante un proxy con TLS (Caddy, nginx).
 
   ```sh
   docker compose exec -T postgres pg_dump -U sign -Fc sign > sign.dump
-  # Para restaurarlo, con la misma SIGN_SECRETS_KEY en .env
+  # Para restaurarlo, con la misma SIGN_SECRETS_KEY en .env: en una base
+  # vacía, que el API migra al arrancar si el respaldo es de antes
   docker compose stop api
-  docker compose exec -T postgres pg_restore -U sign -d sign --clean --if-exists < sign.dump
+  docker compose exec -T postgres dropdb -U sign --force sign
+  docker compose exec -T postgres createdb -U sign sign
+  docker compose exec -T postgres pg_restore -U sign -d sign < sign.dump
   docker compose start api
   ```
 
-- **Vencimientos.** Los avisos por correo van a quienes administran el espacio
-  en el panel, así que aquí no le llegan a nadie. Revise
-  `certificates.prod.not_after` en `GET /workspaces/self/organizations`: con
-  el certificado vencido, firmar responde `409 certificate-expired`.
+- **Vencimientos.** Sello Sign avisa por correo 30, 7 y 1 días antes de que
+  venza un certificado, y cuando venció. Sin el panel no hay a quien escribirle
+  en el espacio, pero sí al contacto de cada organización (`contact_email`, al
+  crearla o en `PATCH /workspaces/self/organizations/{id}`). Para que salgan,
+  ponga en `.env` por dónde enviar y desde qué dirección, y repita
+  `docker compose up -d`, que es cuando el API las lee:
+
+  ```sh
+  # 465 con TLS; si su servidor solo ofrece el 587, smtp://…:587
+  SMTP_URL=smtps://avisos%40miempresa.com:<contraseña>@smtp.miempresa.com:465
+  EMAIL_FROM=avisos@miempresa.com
+  ```
+
+  Es una URL: en el usuario y en la contraseña, lo que no sea una letra o un
+  número va codificado (`@` es `%40`, `/` es `%2F`, `#` es `%23`, `?` es `%3F`,
+  `%` es `%25`, `$` es `%24` y un espacio, `%20`). Con una que no se entiende,
+  el API no arranca y lo dice en sus logs. Hágalo antes de poner los contactos:
+  sin `SMTP_URL`, el aviso se escribe en los logs y se da por enviado.
+
+  Sin correo, revise `certificates.prod.not_after` en
+  `GET /workspaces/self/organizations`: con el certificado vencido, firmar
+  responde `409 certificate-expired`.
+
 - **El reloj.** La validez del certificado y, en los países que firman con
   XAdES, la hora de la firma salen del reloj de la máquina. Sin internet no se
   corrige solo: revíselo.

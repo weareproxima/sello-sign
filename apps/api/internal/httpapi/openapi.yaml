@@ -914,7 +914,10 @@ paths:
               type: object
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
-                contact_email: { type: [string, 'null'], format: email }
+                contact_email:
+                  type: [string, 'null']
+                  format: email
+                  description: Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra el espacio.
                 sello_workspace_id: { type: [string, 'null'] }
       responses:
         '200':
@@ -2061,7 +2064,10 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         tax_id: { type: string, minLength: 1, maxLength: 40 }
         country: { $ref: '#/components/schemas/Country' }
-        contact_email: { type: [string, 'null'], format: email }
+        contact_email:
+          type: [string, 'null']
+          format: email
+          description: Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra el espacio.
         sello_workspace_id: { type: [string, 'null'] }
     Organization:
       type: object
@@ -2086,7 +2092,9 @@ components:
         name: { type: string }
         tax_id: { type: string }
         country: { $ref: '#/components/schemas/Country' }
-        contact_email: { type: [string, 'null'] }
+        contact_email:
+          type: [string, 'null']
+          description: Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra el espacio.
         relation: { type: string, enum: [owned, delegated] }
         sello_workspace_id: { type: [string, 'null'] }
         delegation:

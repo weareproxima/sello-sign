@@ -105,6 +105,11 @@ func (p pg) organization(ws, name string) string {
 	return id
 }
 
+// contact sets the organization's contact.
+func (p pg) contact(org, email string) {
+	p.exec(`UPDATE organizations SET contact_email = $2 WHERE id = $1`, org, email)
+}
+
 func (p pg) certificate(org string, env model.Environment, notAfter time.Time, active bool) string {
 	id := ids.New()
 	p.exec(`INSERT INTO certificates (id, organization_id, environment, material, not_after, active)
@@ -277,5 +282,117 @@ func TestNoticesAgainstPostgres(t *testing.T) {
 	}
 	if p.count(`SELECT count(*) FROM certificate_notices WHERE certificate_id = $1`, c1) != 0 || p.count(`SELECT count(*) FROM usage_notices`) != 2 {
 		t.Fatal("recorded a notice of something gone")
+	}
+}
+
+// The contact of an organization is told of its certificates, apart from who
+// administers the space.
+func TestContactNoticesAgainstPostgres(t *testing.T) {
+	db := testStore(t)
+	p := pg{t, db}
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	day := 24 * time.Hour
+
+	p.user("ana", "ana@example.com", "")
+	space := p.space("Proveedor", map[string]model.Role{"ana": model.Owner})
+	o1 := p.organization(space, "Empresa Uno")
+	p.contact(o1, "conta@example.com")
+	c1 := p.certificate(o1, model.Prod, now.Add(5*day), true) // 7 days
+	c2 := p.certificate(o1, model.Test, now.Add(-day), true)  // expired, still active
+	p.certificate(o1, model.Prod, now.Add(time.Hour), false)  // inactive
+	o2 := p.organization(space, "Empresa Dos")
+	p.contact(o2, "Ana@Example.com") // who administers the space
+	c3 := p.certificate(o2, model.Prod, now.Add(5*day), true)
+	p.user("bob", "Bob@Example.com", "")
+	p.exec(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, 'bob', 'admin')`, space)
+	o3 := p.organization(space, "Empresa Tres")
+	p.contact(o3, "bob@example.com") // who administers it too
+	p.certificate(o3, model.Prod, now.Add(5*day), true)
+
+	// The contacts of the platform's organizations and of a closed space's
+	// aren't told.
+	platform := p.space("Sello", nil)
+	closed := p.space("Cerrado", nil)
+	p.exec(`UPDATE workspaces SET billing_closed_at = now() WHERE id = $1`, closed)
+	for _, ws := range []string{platform, closed} {
+		o := p.organization(ws, "Otra")
+		p.contact(o, "nadie@example.com")
+		p.certificate(o, model.Prod, now.Add(day/2), true)
+	}
+
+	// The contact's fails: the space's is recorded, and the next run sends
+	// only the contact's.
+	m := &fakeMail{fail: map[string]error{"conta@example.com": context.DeadlineExceeded}}
+	n := &Notifier{Source: db, Mail: m, PanelURL: "https://sign.sello.tax", Platform: platform}
+	if ran, res, err := n.Once(ctx, now); !ran || err != nil || res != (Result{Sent: 4, Pending: 2}) {
+		t.Fatalf("once: %v %+v %v", ran, res, err)
+	}
+	if got := sentTo(m); !slices.Equal(got, []string{
+		"Bob@Example.com: Certificados vencidos y por vencer en el espacio «Proveedor»",
+		"ana@example.com: Certificados vencidos y por vencer en el espacio «Proveedor»",
+	}) || p.count(`SELECT count(*) FROM certificate_contact_notices`) != 0 {
+		t.Fatalf("sent %q", got)
+	}
+	m.sent, m.fail = nil, nil
+	if _, res, err := n.Once(ctx, now.Add(time.Hour)); err != nil || res != (Result{Sent: 2}) ||
+		!slices.Equal(m.to(), []string{"conta@example.com: Certificados vencidos y por vencer en Sello Sign"}) {
+		t.Fatalf("the contact's: %+v %v %q", res, err, m.to())
+	}
+	if text := m.sent[0].Text; strings.Contains(text, "Empresa Dos") || strings.Contains(text, "Empresa Tres") {
+		t.Fatalf("another organization's to the contact:\n%s", text)
+	}
+	if p.count(`SELECT count(*) FROM certificate_contact_notices WHERE organization_id = $1`, o1) != 2 ||
+		p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1 AND threshold = '7d' AND environment = 'prod'`, c1) != 1 ||
+		p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1 AND threshold = 'expired' AND environment = 'test'`, c2) != 1 {
+		t.Fatal("the contact's notices not recorded")
+	}
+
+	// Again: nothing, and at the next threshold, both once more.
+	m.sent = nil
+	if _, res, err := n.Once(ctx, now.Add(2*time.Hour)); err != nil || res != (Result{}) || len(m.sent) != 0 {
+		t.Fatalf("again: %+v %v %q", res, err, m.to())
+	}
+	if _, res, err := n.Once(ctx, now.Add(4*day+time.Hour)); err != nil || res != (Result{Sent: 4}) || len(m.sent) != 3 ||
+		p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1`, c1) != 2 ||
+		p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1`, c3) != 0 {
+		t.Fatalf("1 day: %+v %v %q", res, err, m.to())
+	}
+
+	// A new certificate in its place, whose thresholds the contact was just
+	// told of: only who administers the space hears of it, though the old one
+	// is gone. The other environment's is another matter…
+	p.exec(`DELETE FROM certificates WHERE id = ANY($1)`, []string{c1, c2})
+	c4 := p.certificate(o1, model.Prod, now.Add(5*day), true)
+	p.certificate(o1, model.Test, now.Add(5*day), true)
+	m.sent = nil
+	if _, res, err := n.Once(ctx, now); err != nil || res != (Result{Sent: 3}) || len(m.sent) != 3 ||
+		m.to()[2] != "conta@example.com: Un certificado de prueba en Sello Sign vence el "+formatDate(now.Add(5*day)) {
+		t.Fatalf("replaced: %+v %v %q", res, err, m.to())
+	}
+	// …until ContactEvery goes by.
+	p.exec(`UPDATE certificate_contact_notices SET sent_at = sent_at - interval '8 days'`)
+	m.sent = nil
+	if _, res, err := n.Once(ctx, now); err != nil || res != (Result{Sent: 1}) || len(m.sent) != 1 || m.sent[0].To != "conta@example.com" ||
+		p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1 AND threshold = '7d'`, c4) != 1 {
+		t.Fatalf("a week later: %+v %v %q", res, err, m.to())
+	}
+
+	// One deleted since it was read is recorded, or the next would tell the
+	// contact again; the rows go with the organization, and one that is gone
+	// has none.
+	gone := []store.CertificateNotice{{CertificateID: c1, Threshold: Expired, OrganizationID: o1, Environment: model.Prod}}
+	if err := db.MarkCertificateContactNotices(ctx, gone); err != nil {
+		t.Fatal(err)
+	}
+	if p.count(`SELECT count(*) FROM certificate_contact_notices WHERE certificate_id = $1`, c1) != 3 {
+		t.Fatal("a notice of a certificate that is gone isn't recorded")
+	}
+	p.exec(`DELETE FROM organizations WHERE id = $1`, o1)
+	if err := db.MarkCertificateContactNotices(ctx, gone); err != nil {
+		t.Fatal(err)
+	}
+	if p.count(`SELECT count(*) FROM certificate_contact_notices`) != 0 {
+		t.Fatal("the contact's notices outlived their organization")
 	}
 }

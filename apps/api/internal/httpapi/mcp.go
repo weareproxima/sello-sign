@@ -512,7 +512,7 @@ var mcpTools = []mcpTool{
 				"name":          schemaString("The taxpayer's name."),
 				"tax_id":        schemaString("Its tax id (in El Salvador, the NIT), with or without separators."),
 				"country":       schemaString("Its country, ISO 3166-1 alpha-2 (SV, CR, DO, PA, GT…): it decides how its documents are signed. Never changes."),
-				"contact_email": schemaString("An email to reach it, optional."),
+				"contact_email": schemaString("Who is emailed when its certificates are about to expire, besides those who administer the workspace. Optional."),
 			}, "name", "tax_id", "country"),
 			Annotations: titled(idempotent, "Create an organization"),
 		},
@@ -544,7 +544,7 @@ var mcpTools = []mcpTool{
 			InputSchema: object(schemaProps{
 				"organization_id": argOrganizationID,
 				"name":            schemaString("The new name."),
-				"contact_email":   map[string]any{"type": []string{"string", "null"}, "description": "The new contact email; null clears it."},
+				"contact_email":   map[string]any{"type": []string{"string", "null"}, "description": "The new contact email, which is told when its certificates are about to expire; null clears it."},
 			}, "organization_id"),
 			Annotations: titled(idempotent, "Update an organization"),
 		},

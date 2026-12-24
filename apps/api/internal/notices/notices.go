@@ -20,6 +20,21 @@
 // instance runs at a time, under an advisory lock, like the retention of
 // the signing log.
 //
+// A certificate's notice goes too to the contact of its organization
+// (contact_email), in an e-mail of its own that only speaks of the
+// organizations that have that contact: they may not know Sello Sign nor
+// have an account, and the rest of the space isn't theirs to see. It has the
+// same thresholds and rows of its own (migration 0006), so that one side
+// failing doesn't send the other's again. A contact who administers the
+// space already has the space's, and gets no other. The usage is the
+// space's, and stays with who administers it.
+//
+// Nobody verified a contact's address, so what an organization can send
+// there is bounded: a new contact gets the thresholds that weren't sent yet,
+// never again those that were; the same threshold of an environment goes at
+// most once in ContactEvery, whatever the certificates uploaded meanwhile;
+// and the names in the text can't carry a link (plainName).
+//
 // The organizations of a space are its own: a space that signs with
 // another's organization by delegation isn't told of its certificates (the
 // owner uploads them, and the delegate may not even read them). The space
@@ -35,6 +50,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +69,10 @@ const (
 
 // Horizon is how long before it expires a certificate is first notified.
 const Horizon = 30 * 24 * time.Hour
+
+// ContactEvery is how long an organization's contact isn't told again of
+// the same threshold in an environment, though it's another certificate's.
+const ContactEvery = 7 * 24 * time.Hour
 
 // certificateRank is how pressing each threshold is.
 var certificateRank = map[string]int{Days30: 1, Days7: 2, Days1: 3, Expired: 4}
@@ -133,8 +153,9 @@ func UsageThreshold(used int64, quota, cap *int) (threshold string, limit int, o
 // Source is the database the notices read and record.
 type Source interface {
 	TryLock(ctx context.Context, key int64, fn func(context.Context) error) (bool, error)
-	ExpiringCertificates(ctx context.Context, before time.Time, except string) ([]store.ExpiringCertificate, error)
+	ExpiringCertificates(ctx context.Context, before, recent time.Time, except string) ([]store.ExpiringCertificate, error)
 	MarkCertificateNotices(ctx context.Context, sent []store.CertificateNotice) error
+	MarkCertificateContactNotices(ctx context.Context, sent []store.CertificateNotice) error
 	NoticeUsage(ctx context.Context, month, except string) ([]store.SpaceUsage, error)
 	UsageNoticesSent(ctx context.Context, month string) ([]store.UsageNotice, error)
 	MarkUsageNotice(ctx context.Context, n store.UsageNotice) error
@@ -150,6 +171,10 @@ const lock int64 = 0x5e110_516e
 // Every is how often the notices are looked for.
 const Every = time.Hour
 
+// CloudSupport is the cloud's Notifier.Support: Sello's public mailbox, the
+// same the panel's «Ayuda» gives (apps/panel/src/lib/help.ts).
+const CloudSupport = "hola@sello.tax"
+
 // Notifier sends the notices.
 type Notifier struct {
 	Source Source
@@ -159,12 +184,16 @@ type Notifier struct {
 	// Platform is the space of Sello's platform
 	// (SIGN_PLATFORM_WORKSPACE_ID), which gets no notices; "" is none.
 	Platform string
+	// Support is the address an organization's contact may write to, who may
+	// not know who administers the space: Sello's, in the cloud; "" is none.
+	Support string
 }
 
 // Result is what a run did.
 type Result struct {
 	// Sent are the notices that went out and were recorded: a threshold
-	// of a certificate, or of a space's usage.
+	// of a certificate, to who administers its space or to its
+	// organization's contact, or one of a space's usage.
 	Sent int
 	// Pending are those due that didn't: nobody to send them to, or the
 	// mail service didn't take them. The next run tries again.
@@ -216,43 +245,90 @@ func (n *Notifier) Run(ctx context.Context, now func() time.Time) {
 }
 
 // certificates notifies, space by space, the certificates whose threshold
-// is due.
+// is due: who administers the space, and the contact of each organization.
 func (n *Notifier) certificates(ctx context.Context, now time.Time, res *Result) error {
-	certs, err := n.Source.ExpiringCertificates(ctx, now.Add(Horizon), n.Platform)
+	certs, err := n.Source.ExpiringCertificates(ctx, now.Add(Horizon), now.Add(-ContactEvery), n.Platform)
 	if err != nil {
 		return err
 	}
-	for i := 0; i < len(certs); {
-		ws := certs[i].WorkspaceID
+	for len(certs) > 0 {
+		ws := certs[0].WorkspaceID
+		end := slices.IndexFunc(certs, func(c store.ExpiringCertificate) bool { return c.WorkspaceID != ws })
+		if end < 0 {
+			end = len(certs)
+		}
+		space := certs[:end]
+		certs = certs[end:]
+
 		var due []certificateItem
-		for ; i < len(certs) && certs[i].WorkspaceID == ws; i++ {
-			if th, ok := certificateDue(certs[i].NotAfter, now, certs[i].Sent); ok {
-				due = append(due, certificateItem{certs[i], th})
+		byContact := map[string][]certificateItem{}
+		var contacts []string // the keys of byContact, in order
+		for _, c := range space {
+			if th, ok := certificateDue(c.NotAfter, now, c.Sent); ok {
+				due = append(due, certificateItem{c, th})
+			}
+			if c.ContactEmail == "" {
+				continue
+			}
+			if th, ok := certificateDue(c.NotAfter, now, c.ContactSent); ok && !slices.Contains(c.ContactRecent, th) {
+				k := strings.ToLower(c.ContactEmail)
+				if byContact[k] == nil {
+					contacts = append(contacts, k)
+				}
+				byContact[k] = append(byContact[k], certificateItem{c, th})
 			}
 		}
-		if len(due) == 0 {
+		if len(due) == 0 && len(contacts) == 0 {
 			continue
 		}
-		keys := make([]string, len(due))
-		marks := make([]store.CertificateNotice, len(due))
-		for j, d := range due {
-			keys[j] = d.ID + "/" + d.Threshold
-			marks[j] = store.CertificateNotice{CertificateID: d.ID, Threshold: d.Threshold}
-		}
-		key := "certificates/" + ws + "/" + strings.Join(keys, ",")
-		ok, err := n.deliver(ctx, ws, key, certificateMessage(n.PanelURL, due))
+		managers, err := n.Source.NoticeRecipients(ctx, ws)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			res.Pending += len(due)
-			continue
+		if len(due) > 0 {
+			if err := n.certificateNotice(ctx, ws, "certificates/", managers, due,
+				certificateMessage(n.PanelURL, due), n.Source.MarkCertificateNotices, res); err != nil {
+				return err
+			}
 		}
-		if err := n.Source.MarkCertificateNotices(ctx, marks); err != nil {
-			return err
+		for _, k := range contacts {
+			if slices.ContainsFunc(managers, func(m string) bool { return strings.ToLower(m) == k }) {
+				continue
+			}
+			items := byContact[k]
+			if err := n.certificateNotice(ctx, ws, "certificates-contact/", []string{items[0].ContactEmail}, items,
+				contactMessage(items, n.Support), n.Source.MarkCertificateContactNotices, res); err != nil {
+				return err
+			}
 		}
-		res.Sent += len(due)
 	}
+	return nil
+}
+
+// certificateNotice sends msg, on the certificates of items, to these
+// recipients, and records it with mark once they took it.
+func (n *Notifier) certificateNotice(ctx context.Context, workspaceID, kind string, recipients []string, items []certificateItem,
+	msg mail.Message, mark func(context.Context, []store.CertificateNotice) error, res *Result) error {
+	keys := make([]string, len(items))
+	marks := make([]store.CertificateNotice, len(items))
+	for i, it := range items {
+		keys[i] = it.ID + "/" + it.Threshold
+		marks[i] = store.CertificateNotice{CertificateID: it.ID, Threshold: it.Threshold, OrganizationID: it.OrganizationID, Environment: it.Environment}
+	}
+	ok, err := n.deliver(ctx, workspaceID, recipients, kind+workspaceID+"/"+strings.Join(keys, ","), msg)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		res.Pending += len(items)
+		return nil
+	}
+	ctx, cancel := recording(ctx)
+	defer cancel()
+	if err := mark(ctx, marks); err != nil {
+		return err
+	}
+	res.Sent += len(items)
 	return nil
 }
 
@@ -281,7 +357,11 @@ func (n *Notifier) usage(ctx context.Context, now time.Time, res *Result) error 
 			continue
 		}
 		key := "usage/" + u.WorkspaceID + "/" + string(u.Environment) + "/" + month + "/" + th + "/" + itoa(limit)
-		ok, err := n.deliver(ctx, u.WorkspaceID, key, usageMessage(n.PanelURL, u, th, month))
+		managers, err := n.Source.NoticeRecipients(ctx, u.WorkspaceID)
+		if err != nil {
+			return err
+		}
+		ok, err = n.deliver(ctx, u.WorkspaceID, managers, key, usageMessage(n.PanelURL, u, th, month))
 		if err != nil {
 			return err
 		}
@@ -289,7 +369,7 @@ func (n *Notifier) usage(ctx context.Context, now time.Time, res *Result) error 
 			res.Pending++
 			continue
 		}
-		if err := n.Source.MarkUsageNotice(ctx, notice); err != nil {
+		if err := n.markUsage(ctx, notice); err != nil {
 			return err
 		}
 		res.Sent++
@@ -297,15 +377,27 @@ func (n *Notifier) usage(ctx context.Context, now time.Time, res *Result) error 
 	return nil
 }
 
-// deliver sends msg to who administers the space: delivered is true once
-// every one of them took it, or the mail service refused an address for
-// good and took it for another. A recipient who already took it isn't sent
-// it again when it's retried: the idempotency key is the same.
-func (n *Notifier) deliver(ctx context.Context, workspaceID, key string, msg mail.Message) (delivered bool, err error) {
-	recipients, err := n.Source.NoticeRecipients(ctx, workspaceID)
-	if err != nil {
-		return false, err
-	}
+func (n *Notifier) markUsage(ctx context.Context, notice store.UsageNotice) error {
+	ctx, cancel := recording(ctx)
+	defer cancel()
+	return n.Source.MarkUsageNotice(ctx, notice)
+}
+
+// recording is the context to record a notice the mail service took: a
+// server that stops meanwhile still records it, or the next one would send
+// it again.
+func recording(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+}
+
+// deliver sends msg, a notice of the space, to these recipients: delivered
+// is true once every one of them took it, or the mail service refused an
+// address for good and took it for another. A recipient who already took it
+// isn't sent it again when it's retried: the idempotency key is the same.
+// Once one took it, a server that stops meanwhile still sends it to the
+// rest, so that it's recorded: over SMTP, the key alone doesn't stop a
+// repeat.
+func (n *Notifier) deliver(ctx context.Context, workspaceID string, recipients []string, key string, msg mail.Message) (delivered bool, err error) {
 	if len(recipients) == 0 {
 		slog.DebugContext(ctx, "a notice has nobody to go to", "workspace_id", workspaceID, "notice", key)
 		return false, nil
@@ -313,7 +405,10 @@ func (n *Notifier) deliver(ctx context.Context, workspaceID, key string, msg mai
 	accepted, rejected := 0, 0
 	for _, to := range recipients {
 		if ctx.Err() != nil {
-			return false, ctx.Err()
+			if accepted == 0 {
+				return false, ctx.Err()
+			}
+			ctx = context.WithoutCancel(ctx)
 		}
 		m := msg
 		m.To, m.IdempotencyKey = to, idempotencyKey(key, to)

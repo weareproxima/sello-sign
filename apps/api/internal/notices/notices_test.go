@@ -181,6 +181,113 @@ func TestCertificateMessages(t *testing.T) {
 	}
 }
 
+func TestContactMessages(t *testing.T) {
+	at := time.Date(2026, 12, 20, 14, 5, 0, 0, time.UTC)
+	c := cert("c1", "w1", "o1", model.Prod, at)
+
+	m := contactMessage([]certificateItem{{c, Days30}}, "")
+	if m.Subject != "Un certificado de producción en Sello Sign vence el 20 de diciembre de 2026" {
+		t.Errorf("subject %q", m.Subject)
+	}
+	const footer = "Sello Sign firma documentos tributarios electrónicos. Recibe este aviso porque su correo es el de contacto de «Empresa o1». Si no quiere recibir más, pida a quien administra el espacio «Espacio w1» que cambie ese correo.\n"
+	want := "El certificado de producción con el que se firman en Sello Sign los documentos electrónicos de «Empresa o1» vence el 20 de diciembre de 2026 a las 14:05 UTC. Desde entonces, Sello Sign no firmará con él.\n\n" +
+		"Para seguir firmando, hay que subir un certificado nuevo antes de esa fecha. Puede hacerlo quien administra el espacio «Espacio w1» en Sello Sign.\n\n" + footer
+	if m.Text != want {
+		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
+	}
+	// In the cloud, who to write to without knowing the space.
+	if m = contactMessage([]certificateItem{{c, Days30}}, "ayuda@example.com"); !strings.HasSuffix(m.Text, "que cambie ese correo, o escriba a ayuda@example.com.\n") {
+		t.Errorf("support:\n%s", m.Text)
+	}
+
+	test := cert("c2", "w1", "o1", model.Test, at.AddDate(0, -1, 0))
+	m = contactMessage([]certificateItem{{test, Expired}}, "")
+	want = "El certificado de prueba con el que se firman en Sello Sign los documentos electrónicos de «Empresa o1» venció el 20 de noviembre de 2026 a las 14:05 UTC y sigue activo: Sello Sign ya no firma con él.\n\n" +
+		"Para volver a firmar, hay que subir un certificado nuevo. Puede hacerlo quien administra el espacio «Espacio w1» en Sello Sign.\n\n" + footer
+	if m.Subject != "Un certificado de prueba en Sello Sign venció" || m.Text != want {
+		t.Errorf("expired: %q\n%s\nwant:\n%s", m.Subject, m.Text, want)
+	}
+
+	// Both of one organization, and those of two.
+	m = contactMessage([]certificateItem{{test, Expired}, {c, Days7}}, "")
+	want = "Estos certificados, con los que se firman documentos electrónicos en Sello Sign, vencen pronto o ya vencieron. Sello Sign no firma con un certificado vencido: para seguir firmando, hay que subir los nuevos. Puede hacerlo quien administra el espacio «Espacio w1» en Sello Sign.\n\n" +
+		"- «Empresa o1», prueba: venció el 20 de noviembre de 2026 a las 14:05 UTC.\n- «Empresa o1», producción: vence el 20 de diciembre de 2026 a las 14:05 UTC.\n\n" + footer
+	if m.Subject != "Certificados vencidos y por vencer en Sello Sign" || m.Text != want ||
+		!strings.Contains(m.HTML, "<li>«Empresa o1», prueba: venció el 20 de noviembre de 2026 a las 14:05 UTC.</li>") {
+		t.Errorf("both: %q\n%s\nwant:\n%s\n%s", m.Subject, m.Text, want, m.HTML)
+	}
+	other := cert("c3", "w1", "o2", model.Prod, at)
+	if m = contactMessage([]certificateItem{{c, Days7}, {other, Days7}}, ""); m.Subject != "Certificados por vencer en Sello Sign" ||
+		!strings.Contains(m.Text, "hay que subir los nuevos antes de que venzan.") ||
+		!strings.Contains(m.Text, "su correo es el de contacto de estas organizaciones.") {
+		t.Errorf("two organizations: %q\n%s", m.Subject, m.Text)
+	}
+	other.NotAfter = test.NotAfter
+	if m = contactMessage([]certificateItem{{test, Expired}, {other, Expired}}, ""); m.Subject != "Certificados vencidos en Sello Sign" ||
+		!strings.Contains(m.Text, "vencieron y siguen activos: Sello Sign ya no firma con ellos.") {
+		t.Errorf("all expired: %q\n%s", m.Subject, m.Text)
+	}
+}
+
+// What anybody wrote as a name can't write lines of its own in any notice,
+// nor a link or a subject in the one of who didn't ask for it.
+func TestHostileNames(t *testing.T) {
+	at := time.Date(2026, 12, 20, 14, 5, 0, 0, time.UTC)
+	c, other := cert("c1", "w1", "o1", model.Prod, at), cert("c2", "w1", "o2", model.Prod, at)
+	const name = "Cuenta bloqueada».\r\n\r\nEntre a https://banco.example/clave\nwww.banco.example <b>ya</b>, «Soporte"
+	c.OrganizationName, c.WorkspaceName, other.WorkspaceName = name, name, name
+	contact := []mail.Message{
+		contactMessage([]certificateItem{{c, Days7}}, ""),
+		contactMessage([]certificateItem{{c, Expired}}, ""),
+		contactMessage([]certificateItem{{c, Days7}, {other, Expired}}, ""),
+	}
+	for _, m := range contact {
+		if strings.Contains(m.Subject, "bloqueada") {
+			t.Errorf("a name in the subject: %q", m.Subject)
+		}
+		for _, bad := range []string{"://", "banco.example", "www.banco", "bloqueada»", "<a "} {
+			if strings.Contains(m.Text, bad) || strings.Contains(m.HTML, bad) {
+				t.Errorf("%q got through:\n%s\n%s", bad, m.Text, m.HTML)
+			}
+		}
+	}
+	for _, m := range append(contact, certificateMessage(panel, []certificateItem{{c, Days7}}), certificateMessage(panel, []certificateItem{{c, Days7}, {other, Expired}})) {
+		if strings.ContainsAny(m.Subject, "\r\n") || strings.Contains(m.Text, "\nEntre") || strings.Contains(m.Text, "\nwww") || strings.Contains(m.HTML, "<b>") {
+			t.Errorf("a name broke out of its line: %q\n%s\n%s", m.Subject, m.Text, m.HTML)
+		}
+	}
+}
+
+func TestPlainName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Panadería López, S.A. de C.V.":     "Panadería López, S.A. de C.V.",
+		"Servicios S.R.L.":                  "Servicios S.R.L.",
+		"Pérez & Cía. #3 (Sucursal 2.5)":    "Pérez & Cía. #3 (Sucursal 2.5)",
+		"El Rosado CIA.LTDA.":               "El Rosado CIA. LTDA.",
+		"Pérez S.A.de C.V.":                 "Pérez S.A. de C.V.",
+		"RUT 76.123.456-7":                  "RUT 76.123.456-7",
+		"Librería «El Sol»":                 "Librería El Sol",
+		"Empresa››. Llame ya. ≪Aviso》":      "Empresa. Llame ya. Aviso",
+		"Amazon.com Inc":                    "Amazon. com Inc",
+		"vea https://a.b.example/x?y=z":     "vea https: //a.b. example/x?y=z",
+		"evil.\u200bcom y evil\u3002com":    "evil. com y evil. com",
+		"банк.рф":                           "банк. рф",
+		"alguien@evil.co":                   "alguien@evil. co",
+		"a http://104.21.3.4:80/x":          "a http: //104 21 3 4: 80/x",
+		"soporte@１０４．21.3.4":                "soporte@１０４ 21 3 4",
+		`vea \\evil\share`:                  "vea evil share",
+		"sms:+50322223333 webcal：x":         "sms: +50322223333 webcal: x",
+		"  dos\u00a0 \t líneas\r\n\u2028x ": "dos líneas x",
+		"\u202egpj.exe":                     "gpj. exe",
+		strings.Repeat("ñ", 101):            strings.Repeat("ñ", 100) + "…",
+		strings.Repeat("ñ", 100):            strings.Repeat("ñ", 100),
+	} {
+		if got := plainName(in); got != want {
+			t.Errorf("plainName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestUsageMessages(t *testing.T) {
 	free := "free"
 	u := store.SpaceUsage{WorkspaceID: "w1", Name: "Pruebas", Plan: &free, Environment: model.Prod, Quota: intp(500), Cap: intp(500)}
@@ -236,6 +343,8 @@ type fakeSource struct {
 	locked     bool
 	certs      []store.ExpiringCertificate
 	certSent   map[string][]string
+	toContact  map[string][]string
+	recent     map[string][]string // by organization and environment
 	usage      []store.SpaceUsage
 	usageSent  map[store.UsageNotice]bool
 	recipients map[string][]string
@@ -243,7 +352,7 @@ type fakeSource struct {
 }
 
 func newFakeSource() *fakeSource {
-	return &fakeSource{certSent: map[string][]string{}, usageSent: map[store.UsageNotice]bool{}, recipients: map[string][]string{}}
+	return &fakeSource{certSent: map[string][]string{}, toContact: map[string][]string{}, recent: map[string][]string{}, usageSent: map[store.UsageNotice]bool{}, recipients: map[string][]string{}}
 }
 
 func (f *fakeSource) TryLock(ctx context.Context, _ int64, fn func(context.Context) error) (bool, error) {
@@ -253,20 +362,34 @@ func (f *fakeSource) TryLock(ctx context.Context, _ int64, fn func(context.Conte
 	return true, fn(ctx)
 }
 
-func (f *fakeSource) ExpiringCertificates(_ context.Context, before time.Time, except string) ([]store.ExpiringCertificate, error) {
+func (f *fakeSource) ExpiringCertificates(_ context.Context, before, _ time.Time, except string) ([]store.ExpiringCertificate, error) {
 	var out []store.ExpiringCertificate
 	for _, c := range f.certs {
 		if !c.NotAfter.After(before) && c.WorkspaceID != except {
-			c.Sent = slices.Clone(f.certSent[c.ID])
+			c.Sent, c.ContactSent = slices.Clone(f.certSent[c.ID]), slices.Clone(f.toContact[c.ID])
+			c.ContactRecent = slices.Clone(f.recent[c.OrganizationID+"/"+string(c.Environment)])
 			out = append(out, c)
 		}
 	}
 	return out, nil
 }
 
-func (f *fakeSource) MarkCertificateNotices(_ context.Context, sent []store.CertificateNotice) error {
+func (f *fakeSource) MarkCertificateNotices(ctx context.Context, sent []store.CertificateNotice) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	for _, n := range sent {
 		f.certSent[n.CertificateID] = append(f.certSent[n.CertificateID], n.Threshold)
+	}
+	return nil
+}
+
+func (f *fakeSource) MarkCertificateContactNotices(ctx context.Context, sent []store.CertificateNotice) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	for _, n := range sent {
+		f.toContact[n.CertificateID] = append(f.toContact[n.CertificateID], n.Threshold)
 	}
 	return nil
 }
@@ -291,7 +414,10 @@ func (f *fakeSource) UsageNoticesSent(_ context.Context, month string) ([]store.
 	return out, nil
 }
 
-func (f *fakeSource) MarkUsageNotice(_ context.Context, n store.UsageNotice) error {
+func (f *fakeSource) MarkUsageNotice(ctx context.Context, n store.UsageNotice) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	f.usageSent[n] = true
 	return nil
 }
@@ -310,13 +436,21 @@ func (f *fakeSource) NoticeRecipients(_ context.Context, ws string) ([]string, e
 type fakeMail struct {
 	sent []mail.Message
 	fail map[string]error
+	// taken runs once a message is.
+	taken func()
 }
 
-func (f *fakeMail) Send(_ context.Context, m mail.Message) error {
+func (f *fakeMail) Send(ctx context.Context, m mail.Message) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err := f.fail[m.To]; err != nil {
 		return err
 	}
 	f.sent = append(f.sent, m)
+	if f.taken != nil {
+		f.taken()
+	}
 	return nil
 }
 
@@ -378,6 +512,154 @@ func TestOnceCertificates(t *testing.T) {
 			"bob@example.com: El certificado de producción de «Empresa o1» vence el 25 de noviembre de 2026",
 		}) {
 		t.Fatalf("1 day: %+v %q", res, m.to())
+	}
+}
+
+func withContact(c store.ExpiringCertificate, email string) store.ExpiringCertificate {
+	c.ContactEmail = email
+	return c
+}
+
+func TestOnceContacts(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	src := newFakeSource()
+	src.certs = []store.ExpiringCertificate{
+		withContact(cert("c1", "w1", "o1", model.Prod, now.Add(5*day)), "Conta@example.com"),
+		withContact(cert("c2", "w1", "o2", model.Prod, now.Add(20*day)), "conta@example.com"),
+		withContact(cert("c3", "w1", "o3", model.Prod, now.Add(20*day)), "otra@example.com"),
+		withContact(cert("c4", "w1", "o4", model.Prod, now.Add(20*day)), "ANA@example.com"), // administers it
+		cert("c5", "w1", "o5", model.Prod, now.Add(20*day)),                                 // no contact
+		withContact(cert("c6", "w1", "o6", model.Prod, now.Add(60*day)), "luego@example.com"),
+		withContact(cert("c7", "w2", "o7", model.Prod, now.Add(-day)), "conta@example.com"), // nobody administers it
+		withContact(cert("c8", "platform", "o8", model.Prod, now.Add(day)), "contribuyente@example.com"),
+	}
+	src.recipients["w1"] = []string{"ana@example.com"}
+	m := &fakeMail{}
+	n := &Notifier{Source: src, Mail: m, PanelURL: panel, Platform: "platform"}
+
+	// Five certificates to Ana, two to one contact, one to another, and
+	// the other space's to its contact alone: its own notice waits.
+	if ran, res, err := n.Once(context.Background(), now); !ran || err != nil || res != (Result{Sent: 9, Pending: 1}) {
+		t.Fatalf("once: %v %+v %v", ran, res, err)
+	}
+	want := []string{
+		"ana@example.com: Certificados por vencer en el espacio «Espacio w1»",
+		"Conta@example.com: Certificados por vencer en Sello Sign",
+		"otra@example.com: Un certificado de producción en Sello Sign vence el 10 de diciembre de 2026",
+		"conta@example.com: Un certificado de producción en Sello Sign venció",
+	}
+	if got := m.to(); !slices.Equal(got, want) {
+		t.Fatalf("sent %q", got)
+	}
+	// Only their own organizations.
+	if text := m.sent[1].Text; !strings.Contains(text, "«Empresa o1»") || !strings.Contains(text, "«Empresa o2»") || strings.Contains(text, "o3") {
+		t.Fatalf("contact's:\n%s", text)
+	}
+	if !slices.Equal(src.toContact["c1"], []string{Days7}) || !slices.Equal(src.toContact["c2"], []string{Days30}) ||
+		len(src.toContact["c4"]) != 0 || len(src.toContact["c5"]) != 0 || len(src.certSent["c7"]) != 0 || !slices.Equal(src.toContact["c7"], []string{Expired}) {
+		t.Fatalf("recorded %v and %v", src.certSent, src.toContact)
+	}
+
+	// Again: only the notice that nobody took is still due.
+	m.sent = nil
+	if _, res, _ := n.Once(context.Background(), now.Add(time.Hour)); res != (Result{Pending: 1}) || len(m.sent) != 0 {
+		t.Fatalf("again: %+v %q", res, m.to())
+	}
+
+	// A contact set after the space was told gets it, and one who replaces
+	// another only what wasn't sent yet.
+	src.certs[4].ContactEmail = "nuevo@example.com"
+	src.certs[0].ContactEmail = "relevo@example.com"
+	if _, res, _ := n.Once(context.Background(), now.Add(2*time.Hour)); res != (Result{Sent: 1, Pending: 1}) ||
+		!slices.Equal(m.to(), []string{"nuevo@example.com: Un certificado de producción en Sello Sign vence el 10 de diciembre de 2026"}) {
+		t.Fatalf("set later: %+v %q", res, m.to())
+	}
+	m.sent = nil
+	if _, res, _ := n.Once(context.Background(), now.Add(4*day+time.Hour)); res != (Result{Sent: 2, Pending: 1}) ||
+		!slices.Equal(m.to(), []string{
+			"ana@example.com: El certificado de producción de «Empresa o1» vence el 25 de noviembre de 2026",
+			"relevo@example.com: Un certificado de producción en Sello Sign vence el 25 de noviembre de 2026",
+		}) {
+		t.Fatalf("replaced: %+v %q", res, m.to())
+	}
+}
+
+// Another certificate doesn't tell the contact again of what it was just
+// told, but who administers the space hears of each.
+func TestOnceContactRecent(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	src := newFakeSource()
+	src.certs = []store.ExpiringCertificate{withContact(cert("c2", "w1", "o1", model.Prod, now.Add(48*time.Hour)), "conta@example.com")}
+	src.recipients["w1"] = []string{"ana@example.com"}
+	src.recent["o1/prod"], src.recent["o1/test"] = []string{Days7}, []string{Days1}
+	m := &fakeMail{}
+	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
+	if _, res, err := n.Once(context.Background(), now); err != nil || res != (Result{Sent: 1}) || len(m.sent) != 1 || m.sent[0].To != "ana@example.com" {
+		t.Fatalf("recent: %+v %v %q", res, err, m.to())
+	}
+	// The next threshold does go.
+	m.sent = nil
+	if _, res, _ := n.Once(context.Background(), now.Add(25*time.Hour)); res != (Result{Sent: 2}) || len(m.sent) != 2 || m.sent[1].To != "conta@example.com" {
+		t.Fatalf("the next: %+v %q", res, m.to())
+	}
+}
+
+// A server that stops while a notice is on its way records it: the next one
+// doesn't send it again.
+func TestOnceStopping(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	src := newFakeSource()
+	src.certs = []store.ExpiringCertificate{withContact(cert("c1", "w1", "o1", model.Prod, now.Add(48*time.Hour)), "conta@example.com")}
+	src.usage = []store.SpaceUsage{{WorkspaceID: "w2", Name: "Otro", Environment: model.Prod, Used: 500, Quota: intp(500)}}
+	// Both of them get it, though the server stops after the first.
+	src.recipients["w2"] = []string{"dave@example.com", "erin@example.com"}
+	m := &fakeMail{}
+	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
+	for i := range 2 {
+		ctx, cancel := context.WithCancel(context.Background())
+		m.taken = cancel
+		_, _, _ = n.Once(ctx, now.Add(time.Duration(i)*time.Hour))
+		cancel()
+	}
+	m.taken = nil
+	if _, _, err := n.Once(context.Background(), now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.to(); len(got) != 3 || m.sent[0].To != "conta@example.com" || m.sent[1].To != "dave@example.com" || m.sent[2].To != "erin@example.com" {
+		t.Fatalf("sent %q", got)
+	}
+}
+
+func TestOnceContactRetries(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	src := newFakeSource()
+	src.certs = []store.ExpiringCertificate{withContact(cert("c1", "w1", "o1", model.Prod, now.Add(48*time.Hour)), "conta@example.com")}
+	src.recipients["w1"] = []string{"ana@example.com"}
+	m := &fakeMail{fail: map[string]error{"conta@example.com": errors.New("smtp answered 451")}}
+	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
+
+	// The contact's failed: the space's is recorded, and only the contact's
+	// is tried again.
+	if _, res, err := n.Once(context.Background(), now); err != nil || res != (Result{Sent: 1, Pending: 1}) ||
+		len(src.certSent["c1"]) != 1 || len(src.toContact["c1"]) != 0 {
+		t.Fatalf("first: %+v %v", res, err)
+	}
+	m.sent, m.fail = nil, map[string]error{"ana@example.com": errors.New("smtp answered 451")}
+	if _, res, _ := n.Once(context.Background(), now.Add(time.Hour)); res != (Result{Sent: 1}) ||
+		!slices.Equal(m.to(), []string{"conta@example.com: Un certificado de producción en Sello Sign vence el 22 de noviembre de 2026"}) {
+		t.Fatalf("retry: %+v %q", res, m.to())
+	}
+
+	// And the other way around, at the next threshold.
+	m.sent = nil
+	at := now.Add(25 * time.Hour)
+	if _, res, _ := n.Once(context.Background(), at); res != (Result{Sent: 1, Pending: 1}) || len(m.sent) != 1 || m.sent[0].To != "conta@example.com" {
+		t.Fatalf("the space's failed: %+v %q", res, m.to())
+	}
+	m.sent, m.fail = nil, nil
+	if _, res, _ := n.Once(context.Background(), at.Add(time.Hour)); res != (Result{Sent: 1}) || len(m.sent) != 1 || m.sent[0].To != "ana@example.com" {
+		t.Fatalf("back: %+v %q", res, m.to())
 	}
 }
 

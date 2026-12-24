@@ -559,7 +559,8 @@ public sealed class Organization
     public string Country { get; set; } = default!;
 
     /// <summary>
-    /// The &lt;c&gt;contact_email&lt;/c&gt; member.
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra
+    /// el espacio.
     /// </summary>
     [JsonPropertyName("contact_email")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -666,7 +667,8 @@ public sealed class OrganizationInput
     public string Country { get; set; } = default!;
 
     /// <summary>
-    /// The &lt;c&gt;contact_email&lt;/c&gt; member.
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra
+    /// el espacio.
     /// </summary>
     [JsonPropertyName("contact_email")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -757,7 +759,8 @@ public sealed class OrganizationUpdate
     public string? Name { get; set; }
 
     /// <summary>
-    /// The &lt;c&gt;contact_email&lt;/c&gt; member.
+    /// Recibe por correo los avisos de los certificados de la organización por vencer, además de quien administra
+    /// el espacio.
     /// </summary>
     [JsonPropertyName("contact_email")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
