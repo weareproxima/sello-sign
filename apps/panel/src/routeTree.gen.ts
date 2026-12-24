@@ -19,6 +19,7 @@ import { Route as AuthForgotPasswordRouteImport } from './routes/_auth.forgot-pa
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth.reset-password'
 import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
+import { Route as OidcBackchannelLogoutRouteImport } from './routes/oidc.backchannel-logout'
 import { Route as AppWWorkspaceIdRouteImport } from './routes/_app.w.$workspaceId'
 import { Route as AppWorkspacesNewRouteImport } from './routes/_app.workspaces.new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -86,6 +87,11 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
   getParentRoute: () => AuthRoute,
+} as any)
+const OidcBackchannelLogoutRoute = OidcBackchannelLogoutRouteImport.update({
+  id: '/oidc/backchannel-logout',
+  path: '/oidc/backchannel-logout',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppWWorkspaceIdRoute = AppWWorkspaceIdRouteImport.update({
   id: '/w/$workspaceId',
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
+  '/oidc/backchannel-logout': typeof OidcBackchannelLogoutRoute
   '/w/$workspaceId': typeof AppWWorkspaceIdRouteWithChildren
   '/workspaces/new': typeof AppWorkspacesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -230,6 +237,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
+  '/oidc/backchannel-logout': typeof OidcBackchannelLogoutRoute
   '/workspaces/new': typeof AppWorkspacesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/sign/$': typeof ApiSignSplatRoute
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/_auth/reset-password': typeof AuthResetPasswordRoute
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
+  '/oidc/backchannel-logout': typeof OidcBackchannelLogoutRoute
   '/_app/': typeof AppIndexRoute
   '/_app/w/$workspaceId': typeof AppWWorkspaceIdRouteWithChildren
   '/_app/workspaces/new': typeof AppWorkspacesNewRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/oidc/backchannel-logout'
     | '/w/$workspaceId'
     | '/workspaces/new'
     | '/api/auth/$'
@@ -320,6 +330,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/oidc/backchannel-logout'
     | '/workspaces/new'
     | '/api/auth/$'
     | '/api/sign/$'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/_auth/reset-password'
     | '/_auth/sign-in'
     | '/_auth/sign-up'
+    | '/oidc/backchannel-logout'
     | '/_app/'
     | '/_app/w/$workspaceId'
     | '/_app/workspaces/new'
@@ -375,6 +387,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   InvitationRoute: typeof InvitationRoute
   SalesInquiryRoute: typeof SalesInquiryRoute
+  OidcBackchannelLogoutRoute: typeof OidcBackchannelLogoutRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiSignSplatRoute: typeof ApiSignSplatRoute
 }
@@ -450,6 +463,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-up'
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/oidc/backchannel-logout': {
+      id: '/oidc/backchannel-logout'
+      path: '/oidc/backchannel-logout'
+      fullPath: '/oidc/backchannel-logout'
+      preLoaderRoute: typeof OidcBackchannelLogoutRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/w/$workspaceId': {
       id: '/_app/w/$workspaceId'
@@ -683,6 +703,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   InvitationRoute: InvitationRoute,
   SalesInquiryRoute: SalesInquiryRoute,
+  OidcBackchannelLogoutRoute: OidcBackchannelLogoutRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiSignSplatRoute: ApiSignSplatRoute,
 }

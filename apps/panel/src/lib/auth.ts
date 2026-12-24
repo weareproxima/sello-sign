@@ -20,10 +20,9 @@ function createAuth() {
 		throw new Error('BETTER_AUTH_URL is not set (wrangler.jsonc, vars)')
 	}
 	const config = readConfig(env)
-	if (!config.databaseUrl) throw new Error('DATABASE_URL is not set')
+	const database = getDatabase()
 	if (!config.secret && workers)
 		throw new Error('BETTER_AUTH_SECRET is not set')
-	const database = new Database(config.databaseUrl, { perRequest: workers })
 	const options = authOptions({
 		config,
 		database,
@@ -31,16 +30,16 @@ function createAuth() {
 		// server's console (`lib/email.ts`).
 		sendEmail: (message) => deliverEmail(message, config.email),
 	})
-	const auth = betterAuth({
+	return betterAuth({
 		...options,
 		plugins: [...options.plugins, tanstackStartCookies()],
 	})
-	return { auth, database }
 }
 
-type Auth = ReturnType<typeof createAuth>['auth']
+type Auth = ReturnType<typeof createAuth>
 
-let instance: ReturnType<typeof createAuth> | null = null
+let instance: Auth | null = null
+let database: Database | null = null
 
 /**
  * Built on first use, from the environment of that moment (on Workers it
@@ -49,13 +48,20 @@ let instance: ReturnType<typeof createAuth> | null = null
  * by itself (`lib/database.ts`).
  */
 export function getAuth(): Auth {
-	instance ??= createAuth()
-	return instance.auth
+	return (instance ??= createAuth())
 }
 
-/** better-auth's database, for the panel's own tables in `auth`
- * (`lib/password-attempts.ts`). */
+/**
+ * better-auth's database, for the panel's own queries in `auth`
+ * (`lib/password-attempts.ts`, `lib/backchannel-logout.ts`). It doesn't build
+ * better-auth: that starts reading the OIDC provider's discovery document
+ * and the isolate keeps the promise, so on Workers a request that built it
+ * and answered without waiting for it would cancel that read, and leave every
+ * later request of the isolate waiting for good.
+ */
 export function getDatabase(): Database {
-	instance ??= createAuth()
-	return instance.database
+	if (database) return database
+	const { databaseUrl } = readConfig(serverEnv())
+	if (!databaseUrl) throw new Error('DATABASE_URL is not set')
+	return (database = new Database(databaseUrl, { perRequest: onWorkers() }))
 }

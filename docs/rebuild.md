@@ -440,7 +440,9 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
   registro); con `CLOUD=true` pide también el alcance `workspaces`, y en cada
   inicio de sesión guarda en el usuario el `sub` de Sello y el claim
   `https://sello.tax/workspaces` de su ID token (`selloSub`,
-  `selloWorkspaces`).
+  `selloWorkspaces`). Cuando la sesión termina en el proveedor, él lo avisa en
+  `POST /oidc/backchannel-logout` (OpenID Back-Channel Logout,
+  `src/lib/backchannel-logout.ts`) y el panel cierra las de esa persona.
 - **El token para el API:** el plugin `jwt`, EdDSA (Ed25519), 15 minutos,
   `iss` = `BETTER_AUTH_URL`, `aud` = `API_URL`, con `sub`, `email` y `name`, y
   en la nube `sello_sub` y `sello_workspaces`; JWKS en `/api/auth/jwks`. El

@@ -270,12 +270,34 @@ DATABASE_URL='<la de identity, por el túnel>' bun scripts/oauth-client.ts \
   --name "Sello Sign" \
   --redirect https://<panel>/api/auth/callback/sello \
   --logout https://<panel>/sign-in \
+  --backchannel https://<panel>/oidc/backchannel-logout \
   --first-party --secret-file ./sign-panel-client-secret
 ```
 
 - La dirección de vuelta es `/api/auth/callback/<OIDC_PROVIDER_ID>` (better-auth);
-  la de cierre de sesión, `/sign-in` (`postLogoutRedirectURI`). Sin
-  `--backchannel`: el panel nuevo no tiene _back-channel logout_.
+  la de cierre de sesión, `/sign-in` (`postLogoutRedirectURI`).
+- `--backchannel` es adonde el IdP avisa que una sesión suya terminó (la
+  persona la cerró, o su cuenta se suspendió o se borró): el panel cierra
+  entonces todas las sesiones de esa persona
+  (`src/lib/backchannel-logout.ts`). Un token para el API que ya estaba en un
+  navegador sigue valiendo hasta que vence, 15 minutos como mucho. El cliente
+  que se registró sin esa dirección no recibe avisos: se le pone en la base
+  `identity`, **después** de publicar el panel que la atiende y el IdP cuya
+  limpieza de cada noche conserva los tokens con los que sabe a quién avisar
+  (`pruneOAuth`, en `apps/auth` de Sello):
+
+  ```sql
+  update oauth_client
+  set backchannel_logout_uri = 'https://<panel>/oidc/backchannel-logout',
+      backchannel_logout_session_required = true,
+      updated_at = now() at time zone 'utc'
+  where client_id = '<OIDC_CLIENT_ID del panel>';
+  ```
+
+  Las sesiones que el panel ya tenía abiertas pueden haberse quedado sin su
+  token en el IdP, y de esas nunca llega un aviso: se cierran una vez, en la
+  base `sign` (`delete from auth."session"`), y cada quien vuelve a entrar.
+
 - Su `client_id` va en `TRUSTED_CLIENTS` del `wrangler.jsonc` del IdP (en lugar
   del de `sello-sign`, si lo reemplaza), y se publica el IdP. El `client_id` y
   el secreto, en los secretos del panel (paso 3).
