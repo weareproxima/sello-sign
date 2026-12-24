@@ -107,8 +107,10 @@ de Dokploy); y la base `sign`, desde el 2026-12-22 en el Postgres de Dokploy, co
 publica cada cambio y cómo volver atrás. El panel se construye para Cloudflare
 Workers (`bun run build:cloudflare`, el preset `cloudflare_module` de Nitro, y
 `apps/panel/wrangler.jsonc`), con `pg` por TCP y un _pool_ por petición
-(`src/lib/database.ts`, desde `src/server.ts`) y las tablas de better-auth
-nombradas con su esquema; el API, en un contenedor distroless
+(`src/lib/database.ts`, desde `src/server.ts`), un better-auth que el
+_isolate_ guarda solo cuando terminó de arrancar (`src/lib/auth.ts`: antes,
+quien se iba durante el arranque dejaba colgados a los demás) y las tablas de
+better-auth nombradas con su esquema; el API, en un contenedor distroless
 (`apps/api/Containerfile`, con `api health` para su `HEALTHCHECK`) con su
 Valkey (`apps/api/compose.dokploy.yml`). Probado en local: el panel en workerd
 (`wrangler dev`) contra el Postgres de `compose.yml` y un API —crear la cuenta,

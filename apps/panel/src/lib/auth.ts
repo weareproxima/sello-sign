@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { authOptions } from './auth-options'
 import { readConfig } from './config'
-import { Database } from './database'
+import { currentRequest, Database } from './database'
 import { deliverEmail } from './email'
 import { onWorkers, serverEnv } from './env'
 
@@ -41,23 +41,58 @@ type Auth = ReturnType<typeof createAuth>
 let instance: Auth | null = null
 let database: Database | null = null
 
+/** On Workers, the better-auth of each request that found none started. */
+const starting = new WeakMap<object, Auth>()
+
 /**
  * Built on first use, from the environment of that moment (on Workers it
  * exists only inside a request), so a build without the environment still
  * works. One per process or isolate: its database finds each request's pool
  * by itself (`lib/database.ts`).
+ *
+ * To start, better-auth reads the OIDC provider's discovery document and
+ * checks its tables, and every request it serves waits for the same two
+ * promises. On Workers they end only if the request that started them does:
+ * when its client leaves, or it answers without waiting for them, the runtime
+ * cancels its reads, and whoever waits for them waits for good. So there each
+ * request starts its own, and the isolate keeps the first one that finished.
  */
 export function getAuth(): Auth {
-	return (instance ??= createAuth())
+	if (instance) return instance
+	if (!onWorkers()) return (instance = createAuth())
+	const request = currentRequest()
+	let auth = starting.get(request)
+	if (!auth) {
+		auth = createAuth()
+		starting.set(request, auth)
+		void keepOnceStarted(auth)
+	}
+	return auth
+}
+
+/**
+ * A discovery that failed doesn't fail the start: better-auth goes on without
+ * the provider, and nobody could sign in for as long as it was kept.
+ */
+async function keepOnceStarted(auth: Auth): Promise<void> {
+	const { oidc } = readConfig(serverEnv())
+	try {
+		const { checkSchema, socialProviders } = await auth.$context
+		await checkSchema?.()
+		if (oidc && !socialProviders.some(({ id }) => id === oidc.providerId)) {
+			return
+		}
+		instance ??= auth
+	} catch {
+		// better-auth said why in the log, and the request that uses it gets
+		// the error. The next one starts another.
+	}
 }
 
 /**
  * better-auth's database, for the panel's own queries in `auth`
  * (`lib/password-attempts.ts`, `lib/backchannel-logout.ts`). It doesn't build
- * better-auth: that starts reading the OIDC provider's discovery document
- * and the isolate keeps the promise, so on Workers a request that built it
- * and answered without waiting for it would cancel that read, and leave every
- * later request of the isolate waiting for good.
+ * better-auth, whose start is two reads those queries don't need.
  */
 export function getDatabase(): Database {
 	if (database) return database

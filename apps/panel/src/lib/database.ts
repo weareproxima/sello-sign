@@ -15,8 +15,8 @@ import type { PoolClient, QueryResult, QueryResultRow } from 'pg'
  * there is cheap.
  *
  * It has what better-auth's Kysely adapter takes for a pg pool (`connect`)
- * and what the panel's own queries use (`query`), so the adapter is built
- * once and each query lands on the right pool.
+ * and what the panel's own queries use (`query`), so one of these serves them
+ * all and each query lands on its own request's pool.
  */
 export class Database {
 	readonly #url: string
@@ -30,13 +30,7 @@ export class Database {
 
 	#pool(): pg.Pool {
 		if (!this.#perRequest) return (this.#shared ??= newPool(this.#url))
-		const scope = requestScope.getStore()
-		if (!scope) {
-			throw new Error(
-				'database: used outside a request (withRequestDatabase in src/server.ts)'
-			)
-		}
-		return (scope.pool ??= newPool(this.#url))
+		return (currentRequest().pool ??= newPool(this.#url))
 	}
 
 	/** What Kysely uses to cancel a running query from another connection. */
@@ -77,6 +71,21 @@ function newPool(url: string): pg.Pool {
 type RequestScope = { pool?: pg.Pool }
 
 const requestScope = new AsyncLocalStorage<RequestScope>()
+
+/**
+ * The request being answered on Workers: one object per request, for what
+ * can't be shared with the others (its pool here, a better-auth still
+ * starting in `lib/auth.ts`).
+ */
+export function currentRequest(): RequestScope {
+	const scope = requestScope.getStore()
+	if (!scope) {
+		throw new Error(
+			'used outside a request on Workers (withRequestDatabase in src/server.ts)'
+		)
+	}
+	return scope
+}
 
 /**
  * Runs a request's handler with a pool of its own and closes that pool when
