@@ -35,6 +35,7 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '#/components/ui/sheet'
 import { Button } from '#/components/ui/button'
+import { HelpDialog } from '#/components/help-dialog'
 import { Logo } from '#/components/logo'
 import {
 	PAGE_KEYS,
@@ -224,9 +225,11 @@ function WorkspaceSwitcher({
  */
 function HelpRows({
 	apiUrl,
+	onHelp,
 	onNavigate,
 }: {
 	apiUrl: string
+	onHelp: () => void
 	onNavigate?: () => void
 }) {
 	return (
@@ -248,12 +251,15 @@ function HelpRows({
 				</a>
 			</li>
 			<li>
-				{/* TODO(ayuda): it opens the help: an assistant that floats over
-				    the page, with Sello AI's engine, and that hands the
-				    conversation to a person —the help center, the contact with
-				    support, in the cloud— when it doesn't solve the problem. It
-				    does nothing yet. */}
-				<button type="button" className={cn(ROW, 'w-full text-left')}>
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					className={cn(ROW, 'w-full text-left')}
+					onClick={() => {
+						onNavigate?.()
+						onHelp()
+					}}
+				>
 					<CircleHelpIcon />
 					<span className="truncate">Ayuda</span>
 				</button>
@@ -354,6 +360,8 @@ export function AppShell({
 	children: React.ReactNode
 }) {
 	const [open, setOpen] = React.useState(false)
+	// Here and not in its row: on a phone, the sheet closes under it.
+	const [helping, setHelping] = React.useState(false)
 	const pages = [
 		...MAIN,
 		...(canManage ? SPACE : SPACE.filter((e) => !MANAGERS_ONLY.includes(e.to))),
@@ -375,7 +383,11 @@ export function AppShell({
 			</div>
 			{/* 8 px from the account: the rows of a list, and the account apart. */}
 			<div className="flex flex-col gap-2">
-				<HelpRows apiUrl={apiUrl} onNavigate={onNavigate} />
+				<HelpRows
+					apiUrl={apiUrl}
+					onHelp={() => setHelping(true)}
+					onNavigate={onNavigate}
+				/>
 				<AccountMenu
 					name={user.name}
 					email={user.email}
@@ -416,6 +428,12 @@ export function AppShell({
 					{children}
 				</main>
 			</div>
+			<HelpDialog
+				open={helping}
+				onOpenChange={setHelping}
+				cloud={cloud}
+				space={current}
+			/>
 			<ShellShortcuts
 				workspaceId={workspaceId}
 				pages={pages}

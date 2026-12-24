@@ -116,7 +116,11 @@ atrás, en [`docs/deploy.md`](../../docs/deploy.md).
   (`HelpRows` de `app-shell.tsx`; «Documentación y Ayuda» de
   `../sello/DESIGN.md`): «Documentación» abre el `openapi.yaml` del API en
   otra pestaña mientras no haya un sitio de documentación (`TODO(docs)`), y
-  «Ayuda» no hace nada todavía (`TODO(ayuda)`).
+  «Ayuda» abre `HelpDialog` (`src/components/help-dialog.tsx`,
+  `src/lib/help.ts`): en la nube, el correo de Sello, `hola@sello.tax`, con el
+  nombre y el id del espacio ya escritos en el mensaje; en una instalación
+  propia, las incidencias del proyecto en GitHub. Es lo que hay hasta el
+  asistente que la comparte con los otros productos (`TODO(ayuda)`).
 - `src/routes/`: `_auth.*` (entrar), `_app.*` (con sesión: también «Su
   cuenta», `_app.account.tsx`, en `/account`, fuera de cualquier espacio),
   `_app.w.$workspaceId.*` (un espacio, también «Verificar una firma»,
