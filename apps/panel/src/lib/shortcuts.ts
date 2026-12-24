@@ -11,9 +11,10 @@
 /**
  * Las teclas que comparten las apps de Sello —el chat, la web de la
  * plataforma, el IdP y el panel de Sello Sign—, para que quien las tiene en
- * los dedos en una las encuentre en las otras: el modificador con el nombre de su teclado, la tecla que, mantenida,
- * enseña los atajos de la página (`components/shortcut-hints.tsx`), y la D,
- * que cambia el modo de color.
+ * los dedos en una las encuentre en las otras: el modificador con el nombre de
+ * su teclado, la tecla que, mantenida, enseña los atajos de la página
+ * (`components/shortcut-hints.tsx`), y la M, que cambia el modo de color, también
+ * en el landing y en la documentación.
  *
  * Sin DOM ni React al importarlo: lo importan los tests de las apps.
  */
@@ -45,9 +46,9 @@ export type Shortcut = { text: string; aria: string }
 
 /**
  * Cambia entre el modo del sistema y el otro (`toggledTheme` de
- * `lib/theme.ts`). D de «dark». Una sola tecla, así que no mientras se escribe.
+ * `lib/theme.ts`). M de «modo». Una sola tecla, así que no mientras se escribe.
  */
-export const THEME: Shortcut = { text: 'D', aria: 'D' }
+export const THEME: Shortcut = { text: 'M', aria: 'M' }
 
 /**
  * La lista de atajos (`ShortcutsDialog` de `components/keyboard-shortcuts.tsx`): ⌘/,
@@ -86,7 +87,7 @@ type Keypress = {
 
 export function isTheme(e: Keypress): boolean {
 	if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return false
-	return e.key.toLowerCase() === 'd' && !isTyping(e.target ?? null)
+	return e.key.toLowerCase() === 'm' && !isTyping(e.target ?? null)
 }
 
 /** ¿El foco está en algo en lo que se escribe? Ahí no vale un atajo de una sola tecla. */

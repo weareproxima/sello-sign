@@ -6,11 +6,11 @@ import { toggleTheme } from '#/lib/use-theme'
 
 /**
  * What every page shares with the keyboard of the rest of Sello —its chat, its
- * web and its account center— (`DESIGN.md`, «Atajos visibles»): `D` switches
+ * web and its account center— (`DESIGN.md`, «Atajos visibles»): `M` switches
  * the color mode, from anywhere and not while typing, and holding ⌘ (Ctrl
  * elsewhere) shows the keys of the controls in view that declare one with
  * `data-hint`. At the top, the pill says the list of shortcuts on a page of
- * a space (`components/shell-shortcuts.tsx`), and the `D`, the one key that
+ * a space (`components/shell-shortcuts.tsx`), and the `M`, the one key that
  * doesn't belong to a control in view, everywhere else.
  */
 export function PageShortcuts() {

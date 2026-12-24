@@ -10,7 +10,7 @@ import {
 
 /**
  * The chosen mode, one for the whole panel: the account menu's choice and
- * the `D` key (`toggleTheme`, from `components/page-shortcuts.tsx`) read and
+ * the `M` key (`toggleTheme`, from `components/page-shortcuts.tsx`) read and
  * change the same one, so choosing in one place moves the other. The cookie
  * `sello-theme` is shared with the rest of Sello, as in its web
  * (`../sello/apps/platform/src/lib/theme.ts`).
@@ -65,7 +65,7 @@ export function chooseTheme(next: Theme) {
 }
 
 /**
- * `THEME` (`D`): between the system's mode and the other one
+ * `THEME` (`M`): between the system's mode and the other one
  * (`toggledTheme`). The cookie is read and not `current`, which nobody keeps
  * in step while the menu is closed.
  */

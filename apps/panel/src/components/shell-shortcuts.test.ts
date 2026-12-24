@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { THEME } from '#/lib/shortcuts'
 import {
 	ACCOUNT_KEYS,
 	NEW_ORGANIZATION_KEYS,
@@ -16,6 +17,6 @@ describe('the keys that go to each page', () => {
 		expect(sequences.some((k) => k.startsWith(`${single} `))).toBe(false)
 		expect(sequences.some((k) => k.startsWith(`${SWITCH_KEY} `))).toBe(false)
 		// The theme's key alone stays the theme's.
-		expect(single).not.toBe('d')
+		expect(single).not.toBe(THEME.text.toLowerCase())
 	})
 })

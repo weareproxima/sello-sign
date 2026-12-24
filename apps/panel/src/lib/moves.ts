@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
  * Whether a page with the column is mounted (`AppShell`), the one place
  * where there are pages to move to (`components/shell-shortcuts.tsx`). The
  * root's `PageShortcuts` reads it to say, at the top of the held ⌘, the list
- * of shortcuts there, and the `D` everywhere else.
+ * of shortcuts there, and the `M` everywhere else.
  */
 let mounted = 0
 const listeners = new Set<() => void>()

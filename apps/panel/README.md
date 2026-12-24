@@ -90,16 +90,17 @@ atrás, en [`docs/deploy.md`](../../docs/deploy.md).
   `apps/api/internal/httpapi/mcp.go`.
 - `src/styles.css`: importa Tailwind y el tema de Sello, `src/styles/sello/`
   (los tokens, las piezas de CSS y su conexión con Tailwind).
-- `src/components/ui/`, `src/lib/utils.ts`, `src/lib/button-variants.ts` y
-  `src/lib/shortcuts.ts`: las piezas de Sello. Las dos cosas se instalan desde su registro público de
+- `src/components/ui/`, `src/lib/utils.ts`, `src/lib/button-variants.ts`,
+  `src/lib/second-press.ts` y `src/lib/shortcuts.ts`: las piezas de Sello. Las dos cosas se instalan desde su registro público de
   shadcn (`@sello` en `components.json`) y no se editan aquí: se reinstalan
   con `bunx shadcn@latest add @sello/<nombre> --overwrite` (ver «Reglas» en
   `AGENTS.md`).
 - `src/components/page-shortcuts.tsx`, en la raíz, y
   `src/components/shell-shortcuts.tsx`, en `AppShell`: el teclado que el panel
   comparte con el chat, la web y el centro de cuenta de Sello. En cualquier
-  página, la D cambia el modo de color (`toggleTheme` de
-  `src/lib/use-theme.ts`, el mismo modo que elige el menú de la cuenta) y, al
+  página, la M cambia el modo de color (`toggleTheme` de
+  `src/lib/use-theme.ts`, el mismo modo que elige el select «Tema» del menú de
+  la cuenta, `src/components/theme-select.tsx`) y, al
   mantener ⌘, se ven las teclas de los controles a la vista que las declaran
   con `data-hint` (`ShortcutHints`, del registro). En las páginas de un
   espacio, como en el primer Sello Sign: G y una letra van a cada página de

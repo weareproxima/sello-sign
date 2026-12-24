@@ -18,13 +18,10 @@ import {
 	LayoutDashboardIcon,
 	LogOutIcon,
 	MenuIcon,
-	MonitorIcon,
-	MoonIcon,
 	PlusIcon,
 	SettingsIcon,
 	ShieldCheckIcon,
 	UserIcon,
-	SunIcon,
 	UsersIcon,
 } from 'lucide-react'
 import {
@@ -33,8 +30,6 @@ import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
-	DropdownMenuRadioGroup,
-	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
@@ -46,11 +41,11 @@ import {
 	ShellShortcuts,
 	type PagePath,
 } from '#/components/shell-shortcuts'
+import { ThemeMenuItem } from '#/components/theme-select'
 import { authClient } from '#/lib/auth-client'
 import { clearToken, type WorkspaceSummary } from '#/lib/api'
 import { ROLE_LABELS } from '#/lib/format'
-import { sequenceText, THEME } from '#/lib/shortcuts'
-import type { Theme } from '#/lib/theme'
+import { sequenceText } from '#/lib/shortcuts'
 import { useTheme } from '#/lib/use-theme'
 import { cn } from '#/lib/utils'
 
@@ -281,7 +276,8 @@ function AccountMenu({
 	const here = useRouterState({ select: (s) => s.location.href })
 	const router = useRouter()
 	const queryClient = useQueryClient()
-	// The same mode as the `D` key's (`components/page-shortcuts.tsx`).
+	// The same mode as the `M` key's (`components/page-shortcuts.tsx`). Here and
+	// not in its row: while it is read, the page follows the system's mode.
 	const [theme, chooseTheme] = useTheme()
 
 	async function signOut() {
@@ -312,27 +308,7 @@ function AccountMenu({
 				</span>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="top" className="min-w-60">
-				<DropdownMenuGroup>
-					<DropdownMenuLabel>Tema</DropdownMenuLabel>
-					<DropdownMenuRadioGroup
-						value={theme}
-						aria-keyshortcuts={THEME.aria}
-						onValueChange={(value) => chooseTheme(value as Theme)}
-					>
-						<DropdownMenuRadioItem value="light">
-							<SunIcon />
-							Claro
-						</DropdownMenuRadioItem>
-						<DropdownMenuRadioItem value="dark">
-							<MoonIcon />
-							Oscuro
-						</DropdownMenuRadioItem>
-						<DropdownMenuRadioItem value="system">
-							<MonitorIcon />
-							Sistema
-						</DropdownMenuRadioItem>
-					</DropdownMenuRadioGroup>
-				</DropdownMenuGroup>
+				<ThemeMenuItem theme={theme} choose={chooseTheme} />
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					onClick={() => {

@@ -38,7 +38,7 @@ export function isDark(theme: Theme): boolean {
 }
 
 /**
- * El modo al que lleva la D (`THEME` de `lib/shortcuts.ts`): del sistema, al
+ * El modo al que lleva la M (`THEME` de `lib/shortcuts.ts`): del sistema, al
  * que el sistema no es, para que la página siempre cambie; de uno elegido, de
  * vuelta al del sistema.
  */
