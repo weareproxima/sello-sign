@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { closeSmtp, decodeBase64, fakeSmtp, readMessage } from './fake-smtp'
 import {
 	InquiryLimiter,
 	handleInquiry,
@@ -35,7 +37,6 @@ const deps = (over: Partial<Parameters<typeof handleInquiry>[1]> = {}) => ({
 	siteOrigin: SITE,
 	email: {
 		smtpUrl: null,
-		resendKey: null,
 		sales: 'sales@x',
 		from: 'Sign <no@x>',
 	},
@@ -45,7 +46,10 @@ const deps = (over: Partial<Parameters<typeof handleInquiry>[1]> = {}) => ({
 	...over,
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+	vi.restoreAllMocks()
+	closeSmtp()
+})
 
 describe('parseInquiry', () => {
 	it('takes what the dialog sends, trimmed', () => {
@@ -115,7 +119,7 @@ describe('CORS', () => {
 })
 
 describe('handleInquiry', () => {
-	it('answers { ok, id } and sends to the console without Resend', async () => {
+	it('answers { ok, id } and sends to the console without a mail server', async () => {
 		const info = vi.spyOn(console, 'info').mockImplementation(() => {})
 		const res = await handleInquiry(post(valid), deps())
 		expect(res.status).toBe(200)
@@ -134,50 +138,40 @@ describe('handleInquiry', () => {
 		expect(await res.json()).toEqual({ message: 'Missing required fields' })
 	})
 
-	it('sends through Resend, with reply-to the visitor and who is signed in', async () => {
-		vi.spyOn(console, 'info').mockImplementation(() => {})
-		const fetcher = vi.fn(async () => new Response('{}', { status: 200 }))
+	it('sends by SMTP, with reply-to the visitor and who is signed in', async () => {
+		const smtp = await fakeSmtp()
 		const res = await handleInquiry(
 			post(valid),
 			deps({
 				email: {
-					smtpUrl: null,
-					resendKey: 're_x',
-					sales: 'sales@x',
-					from: 'Sign <no@x>',
+					smtpUrl: smtp.url(),
+					sales: 'sales@sign.example',
+					from: 'Sign <no@sign.example>',
 				},
 				sender: async () => ({ id: 'u1', name: 'Ana', email: 'ana@x' }),
-				fetcher: fetcher as unknown as typeof fetch,
 			})
 		)
 		expect(res.status).toBe(200)
-		const [url, init] = fetcher.mock.calls[0] as unknown as [
-			string,
-			RequestInit,
-		]
-		expect(url).toBe('https://api.resend.com/emails')
-		expect((init.headers as Record<string, string>).authorization).toBe(
-			'Bearer re_x'
-		)
-		const sent = JSON.parse(init.body as string)
-		expect(sent).toMatchObject({
-			from: 'Sign <no@x>',
-			to: 'sales@x',
-			reply_to: 'ana@acme.example',
-			subject: '[Sales] Acme, S.A. — asap',
-		})
-		expect(sent.text).toContain('ana@x')
+		expect(smtp.commands).toContain('MAIL FROM:<no@sign.example>')
+		expect(smtp.commands).toContain('RCPT TO:<sales@sign.example>')
+		const { headers, rest } = readMessage(smtp.data!)
+		expect(headers['Reply-To']).toBe('<ana@acme.example>')
+		const plain = rest.split('\r\n\r\n')[1]!.split('\r\n--')[0]!
+		expect(decodeBase64(plain)).toContain('ana@x')
 	})
 
-	it('still answers ok when Resend fails, and logs the inquiry', async () => {
-		vi.spyOn(console, 'info').mockImplementation(() => {})
+	it('still answers ok when the mail server refuses it, and logs the inquiry', async () => {
+		const smtp = await fakeSmtp()
+		smtp.rcpt = '550 5.1.1 unknown'
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {})
 		const res = await handleInquiry(
 			post(valid),
 			deps({
-				email: { smtpUrl: null, resendKey: 're_x', sales: 's@x', from: 'f@x' },
-				fetcher: (async () =>
-					new Response('no', { status: 422 })) as unknown as typeof fetch,
+				email: {
+					smtpUrl: smtp.url(),
+					sales: 's@x.example',
+					from: 'f@x.example',
+				},
 			})
 		)
 		expect(res.status).toBe(200)
@@ -202,7 +196,8 @@ describe('handleInquiry', () => {
 describe('inquiryEmail', () => {
 	it('escapes the HTML', () => {
 		const parsed = parseInquiry({ ...valid, company: '<b>Acme</b>' })!
-		const { html, text } = inquiryEmail(parsed, null)
+		const { subject, html, text } = inquiryEmail(parsed, null)
+		expect(subject).toBe('[Sales] <b>Acme</b> — asap')
 		expect(html).toContain('&lt;b&gt;Acme&lt;/b&gt;')
 		expect(text).toContain('Timeline: Lo antes posible')
 		expect(text).toContain('Firmas/mes: 10k')

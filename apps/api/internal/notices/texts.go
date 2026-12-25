@@ -18,8 +18,8 @@ import (
 // The texts of the notices: Spanish as Sello writes it (of usted, neutral,
 // without marking who reads), plain text and the same in simple HTML,
 // without images, tracking or anything that depends on when it's sent, so
-// that a notice tried again is the same message (its idempotency key
-// relies on it).
+// that a notice tried again is the same message (its Message-ID is the
+// same).
 
 // certificateItem is a certificate and the threshold it's notified of.
 type certificateItem struct {

@@ -207,8 +207,7 @@ func serve() error {
 	go retention.Run(ctx, db, time.Now)
 
 	var sender mail.Sender = mail.Log{}
-	switch {
-	case cfg.SMTPURL != "":
+	if cfg.SMTPURL != "" {
 		server, err := mail.ParseSMTPURL(cfg.SMTPURL)
 		if err != nil {
 			return err
@@ -216,10 +215,8 @@ func serve() error {
 		if sender, err = mail.NewSMTP(server, cfg.EmailFrom); err != nil {
 			return err
 		}
-	case cfg.ResendAPIKey != "":
-		sender = mail.NewResend(cfg.ResendAPIKey, cfg.EmailFrom)
-	default:
-		slog.Warn("neither SMTP_URL nor RESEND_API_KEY is set: the notices (certificates about to expire, the plan's usage) are written to the log instead of e-mailed")
+	} else {
+		slog.Warn("SMTP_URL is not set: the notices (certificates about to expire, the plan's usage) are written to the log instead of e-mailed")
 	}
 	notifier := &notices.Notifier{Source: db, Mail: sender, PanelURL: cfg.PanelURL, Platform: cfg.PlatformWorkspace}
 	if cfg.Cloud {

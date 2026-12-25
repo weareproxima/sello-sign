@@ -238,7 +238,7 @@ func TestNoticesAgainstPostgres(t *testing.T) {
 	}
 
 	// A day before c1 expires, its last notice (and c3's of 7 days); the
-	// mail service fails for one of c1's: it waits for the next run.
+	// mail server fails for one of c1's: it waits for the next run.
 	m.sent = nil
 	m.fail = map[string]error{"ana@example.com": context.DeadlineExceeded}
 	at := now.Add(4*day + time.Hour)
@@ -247,10 +247,14 @@ func TestNoticesAgainstPostgres(t *testing.T) {
 		p.count(`SELECT count(*) FROM certificate_notices WHERE certificate_id = $1 AND threshold = '7d'`, c3) != 1 {
 		t.Fatalf("down: %+v", res)
 	}
-	m.fail = nil
+	m.sent, m.fail = nil, nil
 	if _, res, _ := n.Once(ctx, at.Add(time.Hour)); res != (Result{Sent: 1}) ||
 		p.count(`SELECT count(*) FROM certificate_notices WHERE certificate_id = $1 AND threshold = '1d'`, c1) != 1 {
 		t.Fatalf("back: %+v", res)
+	}
+	// Only to who it had failed for: the others already have it.
+	if len(m.sent) != 1 || m.sent[0].To != "ana@example.com" {
+		t.Fatalf("back, sent %q", m.to())
 	}
 
 	// Another instance is sending them: this one doesn't.

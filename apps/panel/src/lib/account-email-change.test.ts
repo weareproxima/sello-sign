@@ -143,14 +143,14 @@ describe('emailChangeFlow', () => {
 
 	it('fails when the link does not go out, not when the notice does not', async () => {
 		const failing = base()
-		failing.requestChange.mockRejectedValue(new Error('Resend answered 500'))
+		failing.requestChange.mockRejectedValue(new Error('SMTP answered 451'))
 		expect(await emailChangeFlow(failing)).toEqual({
 			ok: false,
 			reason: 'failed',
 		})
 		expect(failing.notifyCurrent).not.toHaveBeenCalled()
 		const notice = base()
-		notice.notifyCurrent.mockRejectedValue(new Error('Resend answered 500'))
+		notice.notifyCurrent.mockRejectedValue(new Error('SMTP answered 451'))
 		expect(await emailChangeFlow(notice)).toMatchObject({ ok: true })
 	})
 })

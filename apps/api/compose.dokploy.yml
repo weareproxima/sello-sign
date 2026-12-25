@@ -75,10 +75,8 @@ services:
       # (its certificates): Recado's submission as
       # no-reply@sign.sello.tax,
       # smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465, and
-      # their sender. Without SMTP_URL (nor RESEND_API_KEY, which it goes
-      # before) they're only written to the log.
+      # their sender. Without SMTP_URL they're only written to the log.
       SMTP_URL: ${SMTP_URL:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: '${EMAIL_FROM:-Sello Sign <no-reply@sign.sello.tax>}'
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # No `ports`: Traefik reaches it through dokploy-network on 8080.

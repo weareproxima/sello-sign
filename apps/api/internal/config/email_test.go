@@ -11,13 +11,13 @@ func TestEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Without a key the notices go to the log, from the panel's sender.
-	if c.ResendAPIKey != "" || c.EmailFrom != "Sello Sign <no-reply@sign.sello.tax>" {
-		t.Fatalf("defaults: %q %q", c.ResendAPIKey, c.EmailFrom)
+	// Without a server the notices go to the log, from the panel's sender.
+	if c.SMTPURL != "" || c.EmailFrom != "Sello Sign <no-reply@sign.sello.tax>" {
+		t.Fatalf("defaults: %q %q", c.SMTPURL, c.EmailFrom)
 	}
-	base["RESEND_API_KEY"], base["EMAIL_FROM"] = " re_123 ", "Firmas <avisos@example.com>"
-	if c, err = FromEnv(env(base)); err != nil || c.ResendAPIKey != "re_123" || c.EmailFrom != "Firmas <avisos@example.com>" {
-		t.Fatalf("set: %q %q %v", c.ResendAPIKey, c.EmailFrom, err)
+	base["EMAIL_FROM"] = "Firmas <avisos@example.com>"
+	if c, err = FromEnv(env(base)); err != nil || c.EmailFrom != "Firmas <avisos@example.com>" {
+		t.Fatalf("set: %q %v", c.EmailFrom, err)
 	}
 	// SMTP_URL is read as it comes; a bad one stops the start, without
 	// repeating it (it carries a password).

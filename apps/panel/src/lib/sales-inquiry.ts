@@ -162,21 +162,18 @@ export function inquiryEmail(
 }
 
 /**
- * Sends the inquiry to sales (`lib/email.ts`: SMTP, Resend, or the console
- * without either), with the visitor as `reply_to`. Throws if the mail
- * service refuses it.
+ * Sends the inquiry to sales (`lib/email.ts`: SMTP, or the console without
+ * it), with the visitor in `Reply-To`. Throws if the mail server refuses it.
  */
 export async function sendInquiry(
 	inquiry: SalesInquiry,
 	sender: Sender | null,
-	email: EmailConfig,
-	fetcher: typeof fetch = fetch
+	email: EmailConfig
 ): Promise<void> {
 	const message = inquiryEmail(inquiry, sender)
 	await deliverEmail(
 		{ to: email.sales, replyTo: inquiry.email, ...message },
-		email,
-		fetcher
+		email
 	)
 }
 
@@ -229,7 +226,6 @@ export async function handleInquiry(
 		siteOrigin: string
 		email: EmailConfig
 		sender: () => Promise<Sender | null>
-		fetcher?: typeof fetch
 		newId?: () => string
 		limiter?: InquiryLimiter
 	}
@@ -257,7 +253,7 @@ export async function handleInquiry(
 		sender = null
 	}
 	try {
-		await sendInquiry(inquiry, sender, deps.email, deps.fetcher)
+		await sendInquiry(inquiry, sender, deps.email)
 	} catch (err) {
 		console.error(
 			JSON.stringify({

@@ -10,10 +10,9 @@ OIDC_ONLY=false
 OIDC_ISSUER=
 # Sello's site (CORS of /sales-inquiry) and the panel's e-mail (the password
 # reset, the invitations and the sales inquiry): by SMTP with SMTP_URL
-# (smtp://127.0.0.1:1025 for a local Mailpit), else Resend with
-# RESEND_API_KEY. Without either they are written to the console.
+# (smtp://127.0.0.1:1025 for a local Mailpit). Without it they are written to
+# the console.
 PUBLIC_SITE_URL=http://sello.test
 SMTP_URL=
-RESEND_API_KEY=
 SALES_EMAIL=sales@sign.sello.tax
 EMAIL_FROM=Sello Sign <no-reply@sign.sello.tax>

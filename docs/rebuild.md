@@ -433,8 +433,8 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
 - **Cuentas:** better-auth en el esquema `auth` de la base `sign`
   (`bun run db:migrate`, `scripts/migrate.ts`; nunca en `public`, que es del
   API). Correo y contraseña, con el restablecimiento, cuyo correo sale por
-  Resend (`src/lib/email.ts`, con `RESEND_API_KEY` y `EMAIL_FROM`, en la nube
-  de `@sign.sello.tax`; sin la clave, por la consola del servidor) con la
+  SMTP (`src/lib/email.ts`, con `SMTP_URL` y `EMAIL_FROM`, en la nube por
+  Recado, de `@sign.sello.tax`; sin `SMTP_URL`, por la consola del servidor) con la
   plantilla de `src/lib/account-email.ts`; better-auth no verifica el correo
   al crear la cuenta ni al entrar: solo manda un enlace al cambiarlo («La
   cuenta», abajo). Un proveedor
@@ -727,8 +727,8 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
 - **Sin probar:** El Salvador (su firmador todavía no estaba en el API:
   `country-not-implemented`), el OIDC contra un proveedor real, la nube
   (`/me/sello-organizations`, abrir el espacio de una organización de Sello y
-  traer sus organizaciones), una delegación `locked`, el correo por Resend
-  (solo la consola), la cuenta con `OIDC_ONLY` en un navegador (solo el
+  traer sus organizaciones), una delegación `locked`, el correo contra un
+  servidor de verdad (solo la consola y un servidor SMTP falso), la cuenta con `OIDC_ONLY` en un navegador (solo el
   typecheck) y el verificador con El Salvador, Guatemala, Panamá y República
   Dominicana desde el panel (se probó Costa Rica, válida y alterada; los
   demás se prueban en `../sign-old`). De los límites, sin probar en un
@@ -739,7 +739,7 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
   pedido con `curl`). Del correo y del espacio, sin probar en un navegador:
   «Su cuenta» con `CLOUD` u `OIDC_ONLY` y una cuenta enlazada al proveedor
   (solo el typecheck y las pruebas de `account-email-change.ts`), el correo
-  de verificación por Resend y el bloque de un espacio de una organización
+  de verificación por SMTP y el bloque de un espacio de una organización
   de Sello. De la bitácora, en un navegador: la vista de un `member` (solo
   el código y el `403` del API), la de la nube (el plan, una organización
   traída o devuelta; solo sus pruebas del API) y «Cargar más» con más de 50
@@ -751,7 +751,7 @@ Cómo se levanta y sus variables, en `apps/panel/README.md` y
 `apps/panel/.env.example`: `DATABASE_URL`, `BETTER_AUTH_SECRET`,
 `BETTER_AUTH_URL` (= `PANEL_URL` del API), `API_URL`, `CLOUD`, `OIDC_ISSUER`,
 `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ONLY` y, opcionales,
-`OIDC_PROVIDER_ID`, `OIDC_PROVIDER_NAME`, `RESEND_API_KEY` y `EMAIL_FROM`.
+`OIDC_PROVIDER_ID`, `OIDC_PROVIDER_NAME`, `SMTP_URL` y `EMAIL_FROM`.
 Pruebas, desde `apps/panel`: `bun run typecheck`, `bun run test`,
 `bun run lint:design` y `bun run build`.
 
@@ -781,7 +781,7 @@ con las del contrato).
   `internal/ratelimit` (las firmas por minuto, en Valkey o en memoria),
   `internal/retention` (borrar cada hora lo vencido del registro, con otro
   _advisory lock_), `internal/notices` (los avisos por correo de cada hora,
-  con otro), `internal/mail` (el correo: Resend o el log), `internal/audit`
+  con otro), `internal/mail` (el correo: SMTP o el log), `internal/audit`
   (el vocabulario de la bitácora de auditoría, sin E/S) e `internal/httpapi` (las rutas, quién puede cada una, los
   errores, los límites al firmar y el `Signer`, que abre el material y llama
   al país).
@@ -1061,21 +1061,24 @@ con las del contrato).
     los certificados de sus organizaciones los avisa la plataforma de Sello a
     cada organización (su bucle de vencimientos), y no tiene plan; tampoco un
     espacio cuya organización Sello cerró, que ya no firma.
-  - **El envío:** con `RESEND_API_KEY`, por el API HTTP de Resend
-    (`POST /emails`, desde `EMAIL_FROM`, las mismas variables que el panel),
-    un correo por destinatario, en texto y en HTML simple, sin imágenes ni
-    seguimiento, y uno cada 600 ms (el límite de Resend es de la cuenta, que
-    comparte el panel); sin ella, al log, como el panel. Un aviso se apunta
-    (`certificate_notices`, `certificate_contact_notices`, `usage_notices`)
-    solo después de que Resend lo
-    aceptó para cada destinatario, o lo rechazó para siempre (un 400 o un 422:
-    una dirección inválida) y lo aceptó para otro; si no, se intenta otra vez
-    la hora siguiente, con la misma `Idempotency-Key` por aviso y
-    destinatario (Resend la recuerda 24 horas), así que quien ya lo recibió no
-    lo recibe otra vez. Por eso el texto no depende de cuándo sale (dice la
-    fecha y la hora UTC del vencimiento, no los días que faltan). Un 401, un
-    403, un 429 o un 5xx es temporal. Ni el log ni los errores llevan la
-    dirección, salvo el log de una instalación sin Resend, que es el correo.
+  - **El envío:** con `SMTP_URL`, por SMTP (`internal/mail/smtp.go`, desde
+    `EMAIL_FROM`, las mismas variables que el panel; en la nube, Recado), un
+    correo por destinatario y conexión, en texto y en HTML simple, sin
+    imágenes ni seguimiento; sin ella, al log, como el panel. Un aviso se
+    apunta (`certificate_notices`, `certificate_contact_notices`,
+    `usage_notices`) solo después de que el servidor lo aceptó para cada
+    destinatario, o lo rechazó para siempre (un 5xx a la dirección o al
+    mensaje) y lo aceptó para otro; si no, se intenta otra vez la hora
+    siguiente, solo para quien falta: el API recuerda quién ya lo recibió
+    (`Notifier.taken`) hasta que el aviso se apunta. Lo recuerda en memoria y
+    para el mismo aviso: si se reinicia antes, si lo intenta otra instancia o
+    si mientras tanto le toca a otro certificado del espacio, que ya es otro
+    correo, quien lo recibió puede recibirlo otra vez. El mismo aviso lleva
+    siempre el mismo `Message-ID`. Por eso el texto no
+    depende de cuándo sale (dice la fecha y la hora UTC del vencimiento, no los
+    días que faltan). La conexión, la entrada, el remitente o un 4xx fallan
+    solo por esa vuelta. Ni el log ni los errores llevan la dirección, salvo
+    el log de una instalación sin `SMTP_URL`, que es el correo.
   - **Lo que se guarda:** de cada aviso, el certificado o el espacio, el
     ambiente, el mes, el umbral, el límite y cuándo salió; nunca los
     destinatarios ni el texto. Las filas de un certificado se van con él, las
@@ -1083,18 +1086,18 @@ con las del contrato).
   - **Probado:** los umbrales (sus bordes, lo que ya salió, cada plan), los
     textos exactos de cada aviso y su HTML escapado, la vuelta con una base y
     un correo falsos (un correo por espacio, cada destinatario con su clave,
-    lo que no se repite, los reintentos con el mismo mensaje y la misma
-    clave, una dirección rechazada, nadie a quien escribir, otra instancia
+    lo que no se repite, los reintentos solo a quien falta y con el mismo
+    mensaje, un aviso que la base no pudo apuntar, una dirección rechazada, nadie a quien escribir, otra instancia
     con el bloqueo; del contacto, a quién y de qué organizaciones, quien
     administra el espacio, uno nuevo, uno que reemplaza a otro, el fallo de
     cada lado, otro certificado en la misma semana y los nombres con enlaces;
-    un servidor que se detiene a medio envío), el envío contra un Resend falso (la petición, cada
-    respuesta, el intervalo) y, con `POSTGRES_TEST_URL`
+    un servidor que se detiene a medio envío), el envío contra un servidor SMTP falso (el
+    mensaje, cada respuesta) y, con `POSTGRES_TEST_URL`
     (`internal/notices/integration_test.go`), los destinatarios de cada
     espacio (los roles, sin correo, los asientos que el plan admite, la misma
     dirección dos veces), el espacio delegado, el de la plataforma y uno
     cerrado que no reciben nada, el uso sin límites, lo que se apunta y no se
-    repite, el tope, un fallo de Resend que espera a la vuelta siguiente, el
+    repite, el tope, un fallo del correo que espera a la vuelta siguiente, el
     bloqueo, la purga del uso viejo y lo que se va con su certificado.
 - **La bitácora de auditoría** (desde el 2026-11-20, migración `0005`;
   `internal/audit`, `store/audit.go` y `httpapi/audit.go`; el contrato, en
@@ -1326,8 +1329,8 @@ curl -s 127.0.0.1:4441/workspaces/self/signatures -H "X-API-Key: $KEY"
 Variables, en `apps/api/.env.example`: las de «Variables» de `AGENTS.md`, más
 `ADDR`, `SIGN_SECRETS_KEY_PREVIOUS` (la clave anterior mientras se rota),
 `CORS_ORIGINS`, `SIGN_RATE_LIMIT_PER_MINUTE` y `SIGN_LOG_RETENTION_DAYS` (los
-límites de los espacios sin plan; vacías, ninguno), `RESEND_API_KEY` y
-`EMAIL_FROM` (los avisos; sin la clave, van al log), `LOG_FORMAT` y
+límites de los espacios sin plan; vacías, ninguno), `SMTP_URL` y
+`EMAIL_FROM` (los avisos; sin `SMTP_URL`, van al log), `LOG_FORMAT` y
 `LOG_LEVEL`. `PANEL_URL` y `API_URL` valen por
 defecto `http://127.0.0.1:4440` y `http://127.0.0.1:4441`, los del panel. Los
 logs nunca llevan una clave, un token, un documento ni material de un

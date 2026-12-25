@@ -52,7 +52,6 @@ llamada del panel al API responde `401`.
 | `BILLING_PUSH_TOKEN`                                    | sí                   | Cobro → Sign (`PUT /api/billing/organizations/{id}`). Es el valor de `SIGN_PUSH_TOKEN` del cobro. Distinto del anterior: el API no arranca si son iguales.                                                                                      |
 | `SIGN_COUNTRIES`, `LOG_LEVEL`                           | no                   | Los países que se ofrecen (`SV,DO,CR,PA,GT` por defecto en el código; el compose de la nube añade `HN`, que firma de forma provisional: «Honduras, provisional») y el nivel de los logs (`info`).                                               |
 | `SMTP_URL`                                              | no                   | Por dónde salen los avisos del API (certificados por vencer, el uso del plan): Recado, como `no-reply@sign.sello.tax`, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella, los avisos solo se escriben en sus logs. |
-| `RESEND_API_KEY`                                        | no                   | Una clave de Resend, en lugar de `SMTP_URL` (que va antes). En la nube ya no se usa.                                                                                                                                                            |
 | `EMAIL_FROM`                                            | no                   | Su remitente: `Sello Sign <no-reply@sign.sello.tax>` por defecto en el compose, el mismo del panel.                                                                                                                                             |
 | `SIGN_RATE_LIMIT_PER_MINUTE`, `SIGN_LOG_RETENTION_DAYS` | **nunca en la nube** | Los límites de un espacio sin plan en una instalación propia. En la nube, los de cada espacio los empuja el cobro, y el de la plataforma de Sello no tiene plan: con ellas, su firma quedaría limitada y su registro se borraría.               |
 
@@ -65,13 +64,13 @@ se cambian a la vez en el cobro.
 
 **Los avisos** (desde el 2026-11-20; `docs/rebuild.md`, «Estado › API»): el
 API escribe cada hora a quien administra cada espacio por los certificados por
-vencer y el uso del plan, y al contacto de cada organización por los suyos. En la nube salen por SMTP con Recado (desde el
-2026-12-10; antes, Resend): `sign.sello.tax` es un dominio de Recado
+vencer y el uso del plan, y al contacto de cada organización por los suyos. En la nube salen por SMTP con Recado, el
+servicio de correo de Proxima: `sign.sello.tax` es un dominio de Recado
 (organización Proxima AI LLC) con la cuenta `no-reply@sign.sello.tax`, y
 `SMTP_URL` es `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`
 (la `@` del usuario, como `%40`); `EMAIL_FROM` se deja en el valor del
 compose, `Sello Sign <no-reply@sign.sello.tax>`: Recado solo deja enviar desde
-las direcciones de la cuenta. Sin `SMTP_URL` (ni `RESEND_API_KEY`) el API
+las direcciones de la cuenta. Sin `SMTP_URL` el API
 arranca igual, lo avisa en sus logs y escribe ahí cada aviso, con su
 destinatario, en lugar de enviarlo: se da por enviado y no se repite. Se
 comprueba en los logs (la primera vuelta, un minuto después de arrancar):
@@ -144,12 +143,12 @@ panel de Cloudflare por estas.
 Secretos, con `bunx wrangler secret put <NOMBRE>` desde `apps/panel` (después
 de `bun run build:cloudflare`, que escribe la configuración que wrangler lee):
 
-| Secreto              | Para qué                                                                                                                                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET` | `openssl rand -base64 32`: firma las cookies y cifra lo que better-auth guarda (las claves privadas del JWKS, en `auth.jwks`). Cambiarlo cierra todas las sesiones y deja inservibles esas claves.                                                                                    |
-| `OIDC_CLIENT_ID`     | El cliente del panel en el IdP de Sello (más abajo).                                                                                                                                                                                                                                  |
-| `OIDC_CLIENT_SECRET` | Su secreto.                                                                                                                                                                                                                                                                           |
-| `SMTP_URL`           | Por dónde sale todo el correo del panel (el diálogo de ventas, las invitaciones, el de la cuenta): Recado, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella (ni `RESEND_API_KEY`, que va después), se escribe en los logs del Worker y nadie lo recibe. |
+| Secreto              | Para qué                                                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32`: firma las cookies y cifra lo que better-auth guarda (las claves privadas del JWKS, en `auth.jwks`). Cambiarlo cierra todas las sesiones y deja inservibles esas claves.                                              |
+| `OIDC_CLIENT_ID`     | El cliente del panel en el IdP de Sello (más abajo).                                                                                                                                                                                            |
+| `OIDC_CLIENT_SECRET` | Su secreto.                                                                                                                                                                                                                                     |
+| `SMTP_URL`           | Por dónde sale todo el correo del panel (el diálogo de ventas, las invitaciones, el de la cuenta): Recado, `smtps://no-reply%40sign.sello.tax:<contraseña>@mx.recado.email:465`. Sin ella, se escribe en los logs del Worker y nadie lo recibe. |
 
 **La base no es un secreto del Worker.** Llega por Hyperdrive, con el binding
 `HYPERDRIVE` de `wrangler.jsonc` (`sello-sign-db`, sin caché de consultas: un

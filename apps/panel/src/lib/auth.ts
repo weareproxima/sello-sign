@@ -26,8 +26,8 @@ function createAuth() {
 	const options = authOptions({
 		config,
 		database,
-		// Resend with RESEND_API_KEY and EMAIL_FROM; without the key, the
-		// server's console (`lib/email.ts`).
+		// By SMTP with SMTP_URL and EMAIL_FROM; without a server, to the
+		// console (`lib/email.ts`).
 		sendEmail: (message) => deliverEmail(message, config.email),
 	})
 	return betterAuth({

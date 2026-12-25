@@ -14,11 +14,13 @@
 // They go to who administers the space (its owners and admins), at the
 // address the panel's token gave for each, through internal/mail. Each
 // notice goes once: a row (migration 0004) is written only after the mail
-// service took it for every recipient (or refused an address for good and
-// took it for another); otherwise it's tried again the next hour, with the
-// same idempotency key, so whoever got it doesn't get it twice. One
-// instance runs at a time, under an advisory lock, like the retention of
-// the signing log.
+// server took it for every recipient (or refused an address for good and
+// took it for another); otherwise it's tried again the next hour, only for
+// whoever didn't get it yet (Notifier.taken). That is remembered in memory
+// and for the same notice: after a restart, from another instance, or once
+// another certificate of the space is due too, which makes it another
+// e-mail, whoever got it may be told again. One instance runs at a time,
+// under an advisory lock, like the retention of the signing log.
 //
 // A certificate's notice goes too to the contact of its organization
 // (contact_email), in an e-mail of its own that only speaks of the
@@ -50,6 +52,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -187,6 +190,14 @@ type Notifier struct {
 	// Support is the address an organization's contact may write to, who may
 	// not know who administers the space: Sello's, in the cloud; "" is none.
 	Support string
+
+	// taken are, by the key of each notice still to be recorded, the
+	// recipients the mail server already took it for (idempotencyKey), so
+	// that trying it again skips them: the server itself would deliver it
+	// twice. due are the keys of this run: the rest are forgotten at its
+	// end. Only used under the lock.
+	taken map[string]map[string]bool
+	due   map[string]bool
 }
 
 // Result is what a run did.
@@ -196,21 +207,23 @@ type Result struct {
 	// organization's contact, or one of a space's usage.
 	Sent int
 	// Pending are those due that didn't: nobody to send them to, or the
-	// mail service didn't take them. The next run tries again.
+	// mail server didn't take them. The next run tries again.
 	Pending int
 }
 
 // Once sends what's due at now if no other instance is doing it: ran is
 // false if one was. An error of the database stops the run; one of the
-// mail service only leaves its notice pending.
+// mail server only leaves its notice pending.
 func (n *Notifier) Once(ctx context.Context, now time.Time) (ran bool, res Result, err error) {
 	ran, err = n.Source.TryLock(ctx, lock, func(ctx context.Context) error {
+		n.due = map[string]bool{}
 		if err := n.certificates(ctx, now, &res); err != nil {
 			return err
 		}
 		if err := n.usage(ctx, now, &res); err != nil {
 			return err
 		}
+		maps.DeleteFunc(n.taken, func(key string, _ map[string]bool) bool { return !n.due[key] })
 		// Only the current month's are read; the one before stays a
 		// while, around its end.
 		first := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -315,7 +328,8 @@ func (n *Notifier) certificateNotice(ctx context.Context, workspaceID, kind stri
 		keys[i] = it.ID + "/" + it.Threshold
 		marks[i] = store.CertificateNotice{CertificateID: it.ID, Threshold: it.Threshold, OrganizationID: it.OrganizationID, Environment: it.Environment}
 	}
-	ok, err := n.deliver(ctx, workspaceID, recipients, kind+workspaceID+"/"+strings.Join(keys, ","), msg)
+	key := kind + workspaceID + "/" + strings.Join(keys, ",")
+	ok, err := n.deliver(ctx, workspaceID, recipients, key, msg)
 	if err != nil {
 		return err
 	}
@@ -328,6 +342,7 @@ func (n *Notifier) certificateNotice(ctx context.Context, workspaceID, kind stri
 	if err := mark(ctx, marks); err != nil {
 		return err
 	}
+	delete(n.taken, key)
 	res.Sent += len(items)
 	return nil
 }
@@ -372,6 +387,7 @@ func (n *Notifier) usage(ctx context.Context, now time.Time, res *Result) error 
 		if err := n.markUsage(ctx, notice); err != nil {
 			return err
 		}
+		delete(n.taken, key)
 		res.Sent++
 	}
 	return nil
@@ -383,7 +399,7 @@ func (n *Notifier) markUsage(ctx context.Context, notice store.UsageNotice) erro
 	return n.Source.MarkUsageNotice(ctx, notice)
 }
 
-// recording is the context to record a notice the mail service took: a
+// recording is the context to record a notice the mail server took: a
 // server that stops meanwhile still records it, or the next one would send
 // it again.
 func recording(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -391,30 +407,41 @@ func recording(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 // deliver sends msg, a notice of the space, to these recipients: delivered
-// is true once every one of them took it, or the mail service refused an
-// address for good and took it for another. A recipient who already took it
-// isn't sent it again when it's retried: the idempotency key is the same.
-// Once one took it, a server that stops meanwhile still sends it to the
-// rest, so that it's recorded: over SMTP, the key alone doesn't stop a
-// repeat.
+// is true once every one of them took it, or the mail server refused an
+// address for good and took it for another. Whoever took it in an earlier
+// run isn't sent it again (n.taken). Once one took it, a server that stops
+// meanwhile still sends it to the rest, so that it's recorded: the next one
+// wouldn't know who took it.
 func (n *Notifier) deliver(ctx context.Context, workspaceID string, recipients []string, key string, msg mail.Message) (delivered bool, err error) {
 	if len(recipients) == 0 {
 		slog.DebugContext(ctx, "a notice has nobody to go to", "workspace_id", workspaceID, "notice", key)
 		return false, nil
 	}
+	n.due[key] = true
 	accepted, rejected := 0, 0
 	for _, to := range recipients {
-		if ctx.Err() != nil {
-			if accepted == 0 {
-				return false, ctx.Err()
-			}
+		id := idempotencyKey(key, to)
+		if n.taken[key][id] {
+			accepted++
+			continue
+		}
+		if accepted > 0 {
 			ctx = context.WithoutCancel(ctx)
+		} else if ctx.Err() != nil {
+			return false, ctx.Err()
 		}
 		m := msg
-		m.To, m.IdempotencyKey = to, idempotencyKey(key, to)
+		m.To, m.IdempotencyKey = to, id
 		switch err := n.Mail.Send(ctx, m); {
 		case err == nil:
 			accepted++
+			if n.taken == nil {
+				n.taken = map[string]map[string]bool{}
+			}
+			if n.taken[key] == nil {
+				n.taken[key] = map[string]bool{}
+			}
+			n.taken[key][id] = true
 		case errors.Is(err, mail.ErrRejected):
 			rejected++
 			slog.WarnContext(ctx, "a recipient of a notice was refused", "workspace_id", workspaceID, "notice", key, "error", err)
@@ -425,7 +452,8 @@ func (n *Notifier) deliver(ctx context.Context, workspaceID string, recipients [
 	return accepted > 0 && accepted+rejected == len(recipients), nil
 }
 
-// idempotencyKey is the same for a notice and a recipient in every run.
+// idempotencyKey is the same for a notice and a recipient in every run: the
+// Message-ID comes from it.
 func idempotencyKey(key, to string) string {
 	sum := sha256.Sum256([]byte(key + "\n" + strings.ToLower(to)))
 	return "sign-notice-" + hex.EncodeToString(sum[:])

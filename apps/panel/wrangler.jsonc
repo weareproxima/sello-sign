@@ -46,7 +46,7 @@
 	// from apps/panel, never here: BETTER_AUTH_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and SMTP_URL
 	// (Recado's submission as no-reply@sign.sello.tax,
 	// smtps://no-reply%40sign.sello.tax:<password>@mx.recado.email:465;
-	// without it, nor RESEND_API_KEY, the panel's e-mails go to the logs). For
+	// without it, the panel's e-mails go to the logs). For
 	// `wrangler dev`, .dev.vars overrides these (.dev.vars.example).
 	"vars": {
 		// The panel's own origin, with https:// and without a trailing slash:

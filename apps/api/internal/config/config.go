@@ -47,15 +47,13 @@ type Config struct {
 	RequestsPerMinute *int
 	LogRetentionDays  *int
 	// SMTPURL sends the notices through an SMTP server (SMTP_URL,
-	// smtps://user:pass@host:port; in the cloud, Recado's); without it,
-	// ResendAPIKey sends them through Resend (RESEND_API_KEY); without
-	// either they're written to the log. EmailFrom is their sender
-	// (EMAIL_FROM). The same variables as the panel's.
-	SMTPURL      string
-	ResendAPIKey string
-	EmailFrom    string
-	LogFormat    string
-	LogLevel     string
+	// smtps://user:pass@host:port; in the cloud, Recado's); without it
+	// they're written to the log. EmailFrom is their sender (EMAIL_FROM).
+	// The same variables as the panel's.
+	SMTPURL   string
+	EmailFrom string
+	LogFormat string
+	LogLevel  string
 }
 
 // DefaultEmailFrom is the notices' sender when EMAIL_FROM is unset: the
@@ -88,7 +86,6 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		BillingToken:       get("BILLING_TOKEN", ""),
 		BillingPushToken:   get("BILLING_PUSH_TOKEN", ""),
 		SMTPURL:            get("SMTP_URL", ""),
-		ResendAPIKey:       get("RESEND_API_KEY", ""),
 		EmailFrom:          get("EMAIL_FROM", DefaultEmailFrom),
 		LogFormat:          get("LOG_FORMAT", "json"),
 		LogLevel:           get("LOG_LEVEL", "info"),

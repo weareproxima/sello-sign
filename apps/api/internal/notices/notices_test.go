@@ -349,6 +349,8 @@ type fakeSource struct {
 	usageSent  map[store.UsageNotice]bool
 	recipients map[string][]string
 	purged     []string
+	// markErr is what recording a certificate's notice answers.
+	markErr error
 }
 
 func newFakeSource() *fakeSource {
@@ -377,6 +379,9 @@ func (f *fakeSource) ExpiringCertificates(_ context.Context, before, _ time.Time
 func (f *fakeSource) MarkCertificateNotices(ctx context.Context, sent []store.CertificateNotice) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if f.markErr != nil {
+		return f.markErr
 	}
 	for _, n := range sent {
 		f.certSent[n.CertificateID] = append(f.certSent[n.CertificateID], n.Threshold)
@@ -435,16 +440,23 @@ func (f *fakeSource) NoticeRecipients(_ context.Context, ws string) ([]string, e
 // get that error.
 type fakeMail struct {
 	sent []mail.Message
-	fail map[string]error
-	// taken runs once a message is.
-	taken func()
+	// refused are the attempts that got an error.
+	refused []mail.Message
+	fail    map[string]error
+	// taken runs once a message is; sending, before each one goes.
+	taken   func()
+	sending func(to string)
 }
 
 func (f *fakeMail) Send(ctx context.Context, m mail.Message) error {
+	if f.sending != nil {
+		f.sending(m.To)
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if err := f.fail[m.To]; err != nil {
+		f.refused = append(f.refused, m)
 		return err
 	}
 	f.sent = append(f.sent, m)
@@ -615,19 +627,61 @@ func TestOnceStopping(t *testing.T) {
 	// Both of them get it, though the server stops after the first.
 	src.recipients["w2"] = []string{"dave@example.com", "erin@example.com"}
 	m := &fakeMail{}
-	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
+	// Each run is another server's: it remembers nothing of the one before.
+	next := func() *Notifier { return &Notifier{Source: src, Mail: m, PanelURL: panel} }
 	for i := range 2 {
 		ctx, cancel := context.WithCancel(context.Background())
 		m.taken = cancel
-		_, _, _ = n.Once(ctx, now.Add(time.Duration(i)*time.Hour))
+		_, _, _ = next().Once(ctx, now.Add(time.Duration(i)*time.Hour))
 		cancel()
 	}
 	m.taken = nil
-	if _, _, err := n.Once(context.Background(), now.Add(3*time.Hour)); err != nil {
+	if _, _, err := next().Once(context.Background(), now.Add(3*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := m.to(); len(got) != 3 || m.sent[0].To != "conta@example.com" || m.sent[1].To != "dave@example.com" || m.sent[2].To != "erin@example.com" {
 		t.Fatalf("sent %q", got)
+	}
+
+	// The same if it stops while the second's is on its way.
+	src.usage[0].WorkspaceID, src.recipients["w3"] = "w3", src.recipients["w2"]
+	m.sent = nil
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.sending = func(to string) {
+		if to == "erin@example.com" {
+			cancel()
+		}
+	}
+	_, _, _ = next().Once(ctx, now.Add(4*time.Hour))
+	m.sending = nil
+	if _, _, err := next().Once(context.Background(), now.Add(5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.to(); len(got) != 2 || m.sent[0].To != "dave@example.com" || m.sent[1].To != "erin@example.com" {
+		t.Fatalf("stopped halfway, sent %q", got)
+	}
+}
+
+// What is remembered of a notice that isn't due any more, or that became
+// another with one more certificate, goes at the end of the run.
+func TestOnceForgets(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	src := newFakeSource()
+	src.certs = []store.ExpiringCertificate{cert("c1", "w1", "o1", model.Prod, now.Add(48*time.Hour))}
+	src.recipients["w1"] = []string{"ana@example.com", "bob@example.com"}
+	m := &fakeMail{fail: map[string]error{"bob@example.com": errors.New("smtp answered 451")}}
+	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
+	for i, want := range []int{1, 1, 0} {
+		switch i {
+		case 1:
+			src.certs = append(src.certs, cert("c2", "w1", "o2", model.Prod, now.Add(48*time.Hour)))
+		case 2:
+			src.certs = nil
+		}
+		if _, _, err := n.Once(context.Background(), now.Add(time.Duration(i)*time.Hour)); err != nil || len(n.taken) != want {
+			t.Fatalf("run %d: %v, remembers %v", i, err, n.taken)
+		}
 	}
 }
 
@@ -668,28 +722,46 @@ func TestOnceRetries(t *testing.T) {
 	src := newFakeSource()
 	src.certs = []store.ExpiringCertificate{cert("c1", "w1", "o1", model.Prod, now.Add(48*time.Hour))}
 	src.recipients["w1"] = []string{"ana@example.com", "bob@example.com"}
-	m := &fakeMail{fail: map[string]error{"bob@example.com": errors.New("resend answered 503")}}
+	m := &fakeMail{fail: map[string]error{"bob@example.com": errors.New("smtp answered 451")}}
 	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
 
 	// Bob's failed: it isn't recorded, and it's tried again.
 	if _, res, err := n.Once(context.Background(), now); err != nil || res != (Result{Pending: 1}) || len(src.certSent["c1"]) != 0 {
 		t.Fatalf("first: %+v %v %v", res, err, src.certSent)
 	}
-	first := m.sent[0]
+	if _, res, _ := n.Once(context.Background(), now.Add(time.Hour)); res != (Result{Pending: 1}) || len(m.sent) != 1 || len(m.refused) != 2 {
+		t.Fatalf("still failing: %+v %q", res, m.to())
+	}
 	m.fail = nil
-	if _, res, _ := n.Once(context.Background(), now.Add(time.Hour)); res != (Result{Sent: 1}) || !slices.Equal(src.certSent["c1"], []string{Days7}) {
+	if _, res, _ := n.Once(context.Background(), now.Add(2*time.Hour)); res != (Result{Sent: 1}) || !slices.Equal(src.certSent["c1"], []string{Days7}) {
 		t.Fatalf("retry: %+v %v", res, src.certSent)
 	}
-	// Ana's is the same message with the same key: the mail service sends
-	// it once.
-	if again := m.sent[1]; again.To != first.To || again.IdempotencyKey != first.IdempotencyKey || again.Text != first.Text || again.HTML != first.HTML || again.Subject != first.Subject {
+	// Ana, who took it at first, doesn't get it again; Bob's is the same
+	// message in every attempt.
+	if len(m.sent) != 2 || m.sent[0].To != "ana@example.com" || m.sent[1].To != "bob@example.com" || len(n.taken) != 0 {
+		t.Fatalf("sent %q, still waiting %v", m.to(), n.taken)
+	}
+	if first, again := m.refused[0], m.sent[1]; again != first {
 		t.Fatalf("retried as another message: %+v\n%+v", again, first)
+	}
+
+	// The database fails to record it once everybody took it: the next run
+	// records it, and nobody gets it again.
+	src.certs = append(src.certs, cert("c4", "w4", "o4", model.Prod, now.Add(48*time.Hour)))
+	src.recipients["w4"] = []string{"dora@example.com"}
+	src.markErr = errors.New("down")
+	if _, _, err := n.Once(context.Background(), now.Add(2*time.Hour)); err == nil || len(src.certSent["c4"]) != 0 {
+		t.Fatalf("not recorded: %v %v", err, src.certSent)
+	}
+	src.markErr = nil
+	if _, res, err := n.Once(context.Background(), now.Add(2*time.Hour)); err != nil || res != (Result{Sent: 1}) || len(src.certSent["c4"]) != 1 || len(m.sent) != 3 || len(n.taken) != 0 {
+		t.Fatalf("recorded later: %+v %v %q", res, err, m.to())
 	}
 
 	// An address refused for good doesn't hold the others' notice…
 	src.certs = append(src.certs, cert("c2", "w2", "o2", model.Prod, now.Add(48*time.Hour)))
 	src.recipients["w2"] = []string{"bad@example.com", "carl@example.com"}
-	m.fail = map[string]error{"bad@example.com": fmt.Errorf("%w: resend answered 422", mail.ErrRejected)}
+	m.fail = map[string]error{"bad@example.com": fmt.Errorf("%w: smtp answered 550", mail.ErrRejected)}
 	if _, res, _ := n.Once(context.Background(), now.Add(2*time.Hour)); res != (Result{Sent: 1}) || len(src.certSent["c2"]) != 1 {
 		t.Fatalf("one refused: %+v %v", res, src.certSent)
 	}
@@ -720,8 +792,8 @@ func TestOnceUsage(t *testing.T) {
 	m := &fakeMail{}
 	n := &Notifier{Source: src, Mail: m, PanelURL: panel}
 
-	if _, res, err := n.Once(context.Background(), now); err != nil || res != (Result{Sent: 2}) {
-		t.Fatalf("once: %+v %v", res, err)
+	if _, res, err := n.Once(context.Background(), now); err != nil || res != (Result{Sent: 2}) || len(n.taken) != 0 {
+		t.Fatalf("once: %+v %v, remembers %v", res, err, n.taken)
 	}
 	if !slices.Equal(m.to(), []string{
 		"ana@example.com: El espacio «Uno» usó el 80 % de sus firmas de producción del mes",

@@ -98,7 +98,7 @@ describe('inviteAndSend', () => {
 			...base,
 			api: fakeApi(),
 			send: async () => {
-				throw new Error('Resend answered 422')
+				throw new Error('SMTP answered 550')
 			},
 		})
 		expect(result).toMatchObject({ ok: true, emailed: false })

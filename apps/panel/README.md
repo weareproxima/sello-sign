@@ -38,8 +38,8 @@ para cambiar el correo y el aviso al correo anterior, las invitaciones y
 «Hablar con ventas») sale por `src/lib/email.ts`: por SMTP con `SMTP_URL`
 (`src/lib/smtp.ts`, sobre `node:tls`, que Workers tiene con `nodejs_compat`;
 en la nube, Recado como `no-reply@sign.sello.tax`, el secreto se pone con
-`bunx wrangler secret put SMTP_URL`), si no por Resend con `RESEND_API_KEY`,
-desde `EMAIL_FROM` (`Sello Sign <no-reply@sign.sello.tax>`). Sin ninguna, el
+`bunx wrangler secret put SMTP_URL`),
+desde `EMAIL_FROM` (`Sello Sign <no-reply@sign.sello.tax>`). Sin `SMTP_URL`, el
 correo se escribe en la consola del servidor, con su enlace. La plantilla de los
 correos de la cuenta está en `src/lib/account-email.ts`.
 
