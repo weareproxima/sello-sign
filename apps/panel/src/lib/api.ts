@@ -182,13 +182,21 @@ export type ApiKey = {
 
 export type CreatedApiKey = ApiKey & { key: string }
 
+export type SignatureStatus = 'signed' | 'failed'
+
+/** An entry of the log: a signature, or an attempt that failed. */
 export type SignatureEntry = {
 	id: string
 	organization_id: string
-	organization_name: string
+	/** `null` once the organization is deleted. */
+	organization_name: string | null
 	environment: Environment
-	document_id: string | null
-	document_type: string | null
+	status: SignatureStatus
+	/** What the API answered when it wasn't signed; `null` if it was. */
+	error: { type: string; detail: string } | null
+	/** Empty if the document says none, or couldn't be read. */
+	document_id: string
+	document_type: string
 	api_key_id: string | null
 	/** Who signed from the panel; `null` for an API key. */
 	user_id: string | null
@@ -668,6 +676,7 @@ export function createApi(transport: Transport) {
 		signatures: (
 			workspace: string,
 			filters: {
+				status?: SignatureStatus
 				organization_id?: string
 				environment?: Environment
 				from?: string

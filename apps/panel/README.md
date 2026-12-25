@@ -121,6 +121,9 @@ atrás, en [`docs/deploy.md`](../../docs/deploy.md).
   nombre y el id del espacio ya escritos en el mensaje; en una instalación
   propia, las incidencias del proyecto en GitHub. Es lo que hay hasta el
   asistente que la comparte con los otros productos (`TODO(ayuda)`).
+- `src/lib/signature-status.ts`: cómo dice el registro de firmas por qué algo
+  no se firmó. Su prueba lee los problemas que responde el API al firmar, así
+  que uno nuevo pide su texto aquí.
 - `src/routes/`: `_auth.*` (entrar), `_app.*` (con sesión: también «Su
   cuenta», `_app.account.tsx`, en `/account`, fuera de cualquier espacio),
   `_app.w.$workspaceId.*` (un espacio, también «Verificar una firma»,

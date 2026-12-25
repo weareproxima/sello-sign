@@ -1,6 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangleIcon, BuildingIcon, CircleCheckIcon } from 'lucide-react'
+import {
+	AlertTriangleIcon,
+	BuildingIcon,
+	CircleCheckIcon,
+	CircleXIcon,
+} from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import {
 	Card,
@@ -31,6 +36,7 @@ import {
 	formatNumber,
 } from '#/lib/format'
 import { monthlyCap, monthlyQuota } from '#/lib/limits'
+import { failureLabel } from '#/lib/signature-status'
 import { useWorkspace } from '#/lib/workspace'
 import { cn } from '#/lib/utils'
 
@@ -220,7 +226,9 @@ function Dashboard() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Actividad reciente</CardTitle>
-					<CardDescription>Las últimas firmas del espacio.</CardDescription>
+					<CardDescription>
+						Las últimas firmas del espacio y los intentos que fallaron.
+					</CardDescription>
 				</CardHeader>
 				{recent.isPending ? (
 					<Skeleton className="h-40" />
@@ -265,18 +273,32 @@ function Dashboard() {
 									<TableRow key={entry.id}>
 										<TableCell className="font-medium">
 											<span className="inline-flex items-center gap-2">
-												<CircleCheckIcon
-													className="size-4 text-ok"
-													aria-label="Firmado"
-												/>
-												{entry.organization_name}
+												{entry.error ? (
+													<CircleXIcon
+														className="size-4 shrink-0 text-bad"
+														aria-label="No se firmó"
+													/>
+												) : (
+													<CircleCheckIcon
+														className="size-4 shrink-0 text-ok"
+														aria-label="Firmado"
+													/>
+												)}
+												<span className="flex min-w-0 flex-wrap items-center gap-x-2">
+													{entry.organization_name ?? 'Organización borrada'}
+													{entry.error ? (
+														<span className="text-meta font-normal text-bad">
+															{failureLabel(entry)}
+														</span>
+													) : null}
+												</span>
 											</span>
 										</TableCell>
 										<TableCell
 											data-label="Documento"
 											className="font-mono text-label"
 										>
-											{entry.document_type ?? '—'}
+											{entry.document_type || '—'}
 										</TableCell>
 										<TableCell data-label="Ambiente">
 											<Badge

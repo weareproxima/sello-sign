@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CircleCheckIcon } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import {
@@ -34,6 +34,7 @@ function SignTest() {
 	const [environment, setEnvironment] = React.useState<Environment>('test')
 	const [document, setDocument] = React.useState('')
 	const [invalid, setInvalid] = React.useState<string | null>(null)
+	const queryClient = useQueryClient()
 	const sign = useMutation({
 		mutationFn: () =>
 			api.sign(
@@ -43,6 +44,11 @@ function SignTest() {
 				document.trim(),
 				format === 'json' ? 'application/json' : 'application/xml'
 			),
+		// The log has it either way; the usage, if it was signed.
+		onSettled: () => {
+			for (const key of ['signatures', 'usage'])
+				void queryClient.invalidateQueries({ queryKey: [key, workspaceId] })
+		},
 	})
 
 	function submit(event: React.FormEvent) {
@@ -68,8 +74,8 @@ function SignTest() {
 				<CardHeader>
 					<CardTitle>Firmar un documento</CardTitle>
 					<CardDescription>
-						Con el certificado activo del ambiente. La firma queda en el
-						registro, como las del API.{' '}
+						Con el certificado activo del ambiente. Queda en el registro, como
+						lo del API, también si falla.{' '}
 						{format === 'json'
 							? 'El documento en JSON.'
 							: 'El documento en XML.'}

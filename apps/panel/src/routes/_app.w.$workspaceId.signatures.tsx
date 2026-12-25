@@ -31,11 +31,14 @@ import {
 	errorMessage,
 	type Environment,
 	type SignatureEntry,
+	type SignatureStatus,
 } from '#/lib/api'
 import { ENVIRONMENT_LABELS, formatDateTime, formatNumber } from '#/lib/format'
+import { STATUS_FILTERS, failureLabel } from '#/lib/signature-status'
 import { useWorkspace } from '#/lib/workspace'
 
 type Search = {
+	status?: SignatureStatus
 	organization?: string
 	environment?: Environment
 	from?: string
@@ -45,6 +48,8 @@ type Search = {
 
 export const Route = createFileRoute('/_app/w/$workspaceId/signatures')({
 	validateSearch: (s: Record<string, unknown>): Search => ({
+		status:
+			s.status === 'signed' || s.status === 'failed' ? s.status : undefined,
 		organization:
 			typeof s.organization === 'string' ? s.organization : undefined,
 		environment:
@@ -77,6 +82,7 @@ function Signatures() {
 		queryFn: () => api.organizations(workspaceId),
 	})
 	const filters = {
+		status: search.status,
 		organization_id: search.organization,
 		environment: search.environment,
 		from: startOf(search.from),
@@ -91,6 +97,7 @@ function Signatures() {
 	})
 	const entries = log.data?.pages.flatMap((p) => p.items) ?? []
 	const filtered = !!(
+		search.status ||
 		search.organization ||
 		search.environment ||
 		search.from ||
@@ -101,7 +108,7 @@ function Signatures() {
 		<Page size="wide">
 			<PageHeader
 				title="Registro de firmas"
-				description="Cada documento firmado por el espacio y, en las organizaciones propias, también lo que firmó otro espacio por delegación."
+				description="Cada documento firmado por el espacio y cada intento que falló, con su motivo. En las organizaciones propias, también lo de otro espacio por delegación."
 			/>
 			<Card>
 				<div className="flex flex-wrap items-end gap-3">
@@ -119,6 +126,25 @@ function Signatures() {
 						{(organizations.data ?? []).map((o) => (
 							<NativeSelectOption key={o.id} value={o.id}>
 								{o.name}
+							</NativeSelectOption>
+						))}
+					</NativeSelect>
+					<NativeSelect
+						aria-label="Resultado"
+						value={search.status ?? ''}
+						onChange={(e) =>
+							setSearch({
+								status: (e.target.value || undefined) as
+									SignatureStatus | undefined,
+							})
+						}
+					>
+						<NativeSelectOption value="">
+							Todos los resultados
+						</NativeSelectOption>
+						{STATUS_FILTERS.map(([value, label]) => (
+							<NativeSelectOption key={value} value={value}>
+								{label}
 							</NativeSelectOption>
 						))}
 					</NativeSelect>
@@ -162,6 +188,7 @@ function Signatures() {
 							size="sm"
 							onClick={() =>
 								setSearch({
+									status: undefined,
 									organization: undefined,
 									environment: undefined,
 									from: undefined,
@@ -184,7 +211,7 @@ function Signatures() {
 					filtered ? (
 						<Empty
 							title="Sin resultados"
-							description="Ninguna firma coincide con los filtros."
+							description="Nada del registro coincide con los filtros."
 						/>
 					) : (
 						<Empty
@@ -202,6 +229,7 @@ function Signatures() {
 										<TableHead>Organización</TableHead>
 										<TableHead>Tipo</TableHead>
 										<TableHead>Documento</TableHead>
+										<TableHead>Resultado</TableHead>
 										<TableHead>Ambiente</TableHead>
 										<TableHead>Origen</TableHead>
 										<TableHead className="text-right">Fecha</TableHead>
@@ -215,19 +243,30 @@ function Signatures() {
 											onClick={() => setSearch({ entry: entry.id })}
 										>
 											<TableCell className="font-medium">
-												{entry.organization_name}
+												{/* The row's click, for the keyboard: it bubbles. */}
+												<button
+													type="button"
+													className="text-start"
+													aria-haspopup="dialog"
+													aria-label={rowLabel(entry)}
+												>
+													{entry.organization_name ?? 'Organización borrada'}
+												</button>
 											</TableCell>
 											<TableCell
 												data-label="Tipo"
 												className="font-mono text-label"
 											>
-												{entry.document_type ?? '—'}
+												{entry.document_type || '—'}
 											</TableCell>
 											<TableCell
 												data-label="Documento"
 												className="max-w-48 truncate font-mono text-label"
 											>
-												{entry.document_id ?? '—'}
+												{entry.document_id || '—'}
+											</TableCell>
+											<TableCell data-label="Resultado">
+												<Outcome entry={entry} />
 											</TableCell>
 											<TableCell data-label="Ambiente">
 												<Badge
@@ -256,7 +295,9 @@ function Signatures() {
 						</TableCards>
 						<div className="flex items-center justify-between">
 							<p className="text-meta text-muted-foreground">
-								{formatNumber(entries.length)} firmas
+								{entries.length === 1
+									? '1 registro'
+									: `${formatNumber(entries.length)} registros`}
 							</p>
 							{log.hasNextPage ? (
 								<Button
@@ -279,6 +320,25 @@ function Signatures() {
 			/>
 		</Page>
 	)
+}
+
+/** What the row's button is called: the name it shows, and what tells it
+ * from the others to whoever doesn't see the row. */
+const rowLabel = (entry: SignatureEntry) =>
+	[
+		`${entry.organization_name ?? 'Organización borrada'}: ver el detalle`,
+		entry.document_id
+			? `documento ${entry.document_id}`
+			: 'sin id del documento',
+		failureLabel(entry) ?? 'Firmada',
+		formatDateTime(entry.created_at),
+	].join(', ')
+
+/** Signed, or why not. */
+function Outcome({ entry }: { entry: SignatureEntry }) {
+	const failure = failureLabel(entry)
+	if (failure) return <Badge variant="destructive">{failure}</Badge>
+	return <span className="text-meta text-muted-foreground">Firmada</span>
 }
 
 function Origin({
@@ -309,17 +369,28 @@ function EntryDetail({
 		queryFn: () => api.signature(workspaceId, id!),
 		enabled: !!id,
 	})
+	const failure = entry.data?.error ?? null
 	const rows: [string, React.ReactNode][] = entry.data
 		? [
-				['Organización', entry.data.organization_name],
+				['Resultado', <Outcome key="r" entry={entry.data} />],
+				...(failure
+					? ([
+							['Respuesta del API', failure.detail],
+							['Código del error', <Mono key="e">{failure.type}</Mono>],
+						] satisfies [string, React.ReactNode][])
+					: []),
+				[
+					'Organización',
+					entry.data.organization_name ?? 'Organización borrada',
+				],
 				['Ambiente', ENVIRONMENT_LABELS[entry.data.environment]],
 				[
 					'Tipo de documento',
-					<Mono key="t">{entry.data.document_type ?? '—'}</Mono>,
+					<Mono key="t">{entry.data.document_type || '—'}</Mono>,
 				],
 				[
 					'Id del documento',
-					<Mono key="d">{entry.data.document_id ?? '—'}</Mono>,
+					<Mono key="d">{entry.data.document_id || '—'}</Mono>,
 				],
 				[
 					'Origen',
@@ -327,32 +398,36 @@ function EntryDetail({
 						? 'Otro espacio, por delegación'
 						: entry.data.api_key_id
 							? 'Clave de API'
-							: 'Firmado desde el panel',
+							: 'Panel',
 				],
 				['Clave de API', <Mono key="k">{entry.data.api_key_id ?? '—'}</Mono>],
 				[
-					'Espacio que firmó',
+					failure ? 'Espacio que lo intentó' : 'Espacio que firmó',
 					<Mono key="w">{entry.data.signed_by_workspace_id}</Mono>,
 				],
-				['Duración', `${formatNumber(entry.data.duration_ms)} ms`],
+				...(failure
+					? []
+					: ([
+							['Duración', `${formatNumber(entry.data.duration_ms)} ms`],
+						] satisfies [string, React.ReactNode][])),
 				['Fecha', formatDateTime(entry.data.created_at)],
 				['Id del registro', <Mono key="i">{entry.data.id}</Mono>],
 			]
 		: []
 	return (
 		<Dialog open={!!id} onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="max-h-[calc(100dvh-(--spacing(8))-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Detalle de la firma</DialogTitle>
+					<DialogTitle>Detalle del registro</DialogTitle>
 					<DialogDescription>
 						Lo que el registro guarda de la operación. El documento no se
-						guarda.
+						guarda, y lo que no se firmó no cuenta en el uso.
 					</DialogDescription>
 				</DialogHeader>
 				{entry.isPending ? (
 					<Skeleton className="h-48" />
 				) : entry.error ? (
-					<FormError message={errorMessage(entry.error, 'leer la firma')} />
+					<FormError message={errorMessage(entry.error, 'leer el registro')} />
 				) : (
 					<dl className="divide-y divide-line">
 						{rows.map(([label, value]) => (
@@ -361,7 +436,7 @@ function EntryDetail({
 								className="grid grid-cols-[10rem_1fr] gap-3 py-2 text-ui"
 							>
 								<dt className="text-muted-foreground">{label}</dt>
-								<dd className="min-w-0 break-all">{value}</dd>
+								<dd className="min-w-0 wrap-anywhere">{value}</dd>
 							</div>
 						))}
 					</dl>
