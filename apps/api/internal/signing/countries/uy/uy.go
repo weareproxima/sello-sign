@@ -108,6 +108,18 @@ func signatures(cfe *etree.Element) []*etree.Element {
 	return out
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	doc, err := xmldsig.Parse(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(doc.Root())
+}
+
 // Verify checks every CFE, as sign-old did: each with exactly one Signature,
 // its RSA-SHA1 SignatureValue over SignedInfo, and the SHA-1 digest of the
 // CFE without it. A partly signed envelope is not valid.

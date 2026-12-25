@@ -154,24 +154,36 @@ func apiKeyOf(k store.APIKey) apiKeyView {
 		LastUsedAt: utcp(k.LastUsedAt), CreatedAt: utc(k.CreatedAt)}
 }
 
+type signatureErrorView struct {
+	Type   string `json:"type"`
+	Detail string `json:"detail"`
+}
+
 type signatureView struct {
-	ID                  string            `json:"id"`
-	OrganizationID      string            `json:"organization_id"`
-	OrganizationName    *string           `json:"organization_name"`
-	Environment         model.Environment `json:"environment"`
-	DocumentID          string            `json:"document_id"`
-	DocumentType        string            `json:"document_type"`
-	APIKeyID            *string           `json:"api_key_id"`
-	UserID              *string           `json:"user_id"`
-	SignedByWorkspaceID string            `json:"signed_by_workspace_id"`
-	DurationMS          int               `json:"duration_ms"`
-	CreatedAt           time.Time         `json:"created_at"`
+	ID                  string                `json:"id"`
+	OrganizationID      string                `json:"organization_id"`
+	OrganizationName    *string               `json:"organization_name"`
+	Environment         model.Environment     `json:"environment"`
+	Status              store.SignatureStatus `json:"status"`
+	Error               *signatureErrorView   `json:"error"`
+	DocumentID          string                `json:"document_id"`
+	DocumentType        string                `json:"document_type"`
+	APIKeyID            *string               `json:"api_key_id"`
+	UserID              *string               `json:"user_id"`
+	SignedByWorkspaceID string                `json:"signed_by_workspace_id"`
+	DurationMS          int                   `json:"duration_ms"`
+	CreatedAt           time.Time             `json:"created_at"`
 }
 
 func signatureOf(e store.SignatureEntry) signatureView {
-	return signatureView{ID: e.ID, OrganizationID: e.OrganizationID, OrganizationName: e.OrganizationName,
+	v := signatureView{Status: store.SignatureSigned,
+		ID: e.ID, OrganizationID: e.OrganizationID, OrganizationName: e.OrganizationName,
 		Environment: e.Environment, DocumentID: e.DocumentID, DocumentType: e.DocumentType, APIKeyID: e.APIKeyID,
 		UserID: e.UserID, SignedByWorkspaceID: e.SignedByWorkspaceID, DurationMS: e.DurationMS, CreatedAt: utc(e.CreatedAt)}
+	if e.Error != nil {
+		v.Status, v.Error = store.SignatureFailed, &signatureErrorView{Type: e.Error.Type, Detail: e.Error.Detail}
+	}
+	return v
 }
 
 func nonNil[T any](s []T) []T {

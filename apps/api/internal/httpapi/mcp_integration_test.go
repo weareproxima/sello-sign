@@ -149,8 +149,22 @@ func TestMCPConversation(t *testing.T) {
 	if !isErr || p["type"] != "rate-limited" || p["applies_to"] != "workspace" || p["limit"] != float64(1) || p["retry_after"] != float64(50) || p["status"] != float64(429) {
 		t.Fatalf("over the limit = %s", text)
 	}
-	if n := len(h.expect(h.do("GET", "/workspaces/"+ws+"/signatures", ana, nil), 200).items(t)); n != 2 {
+	if n := len(h.expect(h.do("GET", "/workspaces/"+ws+"/signatures?status=signed", ana, nil), 200).items(t)); n != 2 {
 		t.Fatalf("the log has %d signatures, want 2", n)
+	}
+	// The one that failed is in the log too, and the tool finds it.
+	reader := h.key(ana, ws, "test", []string{"logs:read"}, "")
+	text, isErr = toolText(t, h.rpc(reader, callTool("list_signatures", `{"status":"failed"}`)).result(t))
+	var failed struct {
+		Items []struct {
+			Status     string `json:"status"`
+			DocumentID string `json:"document_id"`
+			Error      struct{ Type, Detail string }
+		} `json:"items"`
+	}
+	_ = json.Unmarshal([]byte(text), &failed)
+	if isErr || len(failed.Items) != 1 || failed.Items[0].Status != "failed" || failed.Items[0].DocumentID != "d2" || failed.Items[0].Error.Type != "rate-limited" {
+		t.Fatalf("failed signatures = %s", text)
 	}
 }
 

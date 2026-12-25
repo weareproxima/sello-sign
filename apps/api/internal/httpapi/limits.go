@@ -92,17 +92,16 @@ func environmentName(env model.Environment) string {
 // it's made: the space is open, the rate limits of the key (k, nil from
 // the panel) and of the space allow it, and the space hasn't reached what
 // its plan allows this month in env. What's signed through a delegation
-// counts in the space that signs: signer is that space.
-func (s *Server) admit(w http.ResponseWriter, r *http.Request, signer string, env model.Environment, k *auth.Key) bool {
+// counts in the space that signs: signer is that space. It answers what
+// stops it, nil if nothing does, and sets the limits' headers on w.
+func (s *Server) admit(w http.ResponseWriter, r *http.Request, signer string, env model.Environment, k *auth.Key) *Problem {
 	ctx := r.Context()
 	ws, err := s.Store.Workspace(ctx, signer)
 	if err != nil {
-		internalError(w, r, err)
-		return false
+		return internalProblem(r, err)
 	}
 	if ws.Closed() {
-		writeProblem(w, problem(http.StatusForbidden, "workspace-closed", "La organización de este espacio se cerró en Sello: ya no firma."))
-		return false
+		return problem(http.StatusForbidden, "workspace-closed", "La organización de este espacio se cerró en Sello: ya no firma.")
 	}
 	now := s.Now()
 	if buckets := rateBuckets(ws, k); len(buckets) > 0 {
@@ -115,8 +114,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, signer string, en
 		case !res.Allowed:
 			rateHeaders(w, res)
 			w.Header().Set("Retry-After", seconds(res.Reset))
-			writeProblem(w, rateLimited(res))
-			return false
+			return rateLimited(res)
 		default:
 			rateHeaders(w, res)
 		}
@@ -124,17 +122,15 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, signer string, en
 	if limit := monthlyCap(ws, env); limit != nil {
 		used, err := s.Store.MonthUsage(ctx, ws.ID, env, model.Month(now))
 		if err != nil {
-			internalError(w, r, err)
-			return false
+			return internalProblem(r, err)
 		}
 		if used >= int64(*limit) {
 			resets := nextMonth(now)
 			w.Header().Set("Retry-After", seconds(resets.Sub(now)))
-			writeProblem(w, monthlyLimitReached(*limit, env, resets))
-			return false
+			return monthlyLimitReached(*limit, env, resets)
 		}
 	}
-	return true
+	return nil
 }
 
 func rateLimited(res ratelimit.Result) *Problem {

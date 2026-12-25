@@ -41,13 +41,14 @@ func malformed(format string, a ...any) error {
 // What xmldom rejects as fatal is rejected (mismatched or unclosed tags, a
 // repeated attribute, "<" in an attribute value, an unbound prefix), and so
 // is a DOCTYPE: no fiscal document carries one, and refusing it rules out
-// entity expansion attacks.
+// entity expansion attacks. So is, unlike xmldom, one with more than
+// maxDepth levels or maxAttributes in an element.
 func Parse(body []byte) (*etree.Document, error) {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	if !utf8.Valid(body) {
 		return nil, malformed("the body is not UTF-8")
 	}
-	p := parser{s: normalizeLineEndings(string(body)), doc: etree.NewDocument()}
+	p := parser{s: normalizeLineEndings(string(body)), doc: etree.NewDocument(), scope: map[string]int{}}
 	if err := p.run(); err != nil {
 		return nil, err
 	}
@@ -64,12 +65,34 @@ var lineEndings = strings.NewReplacer(
 
 func normalizeLineEndings(s string) string { return lineEndings.Replace(s) }
 
+// What a document may nest and an element may carry. The deepest of the
+// documents this signs has 13 levels and the widest element, some twenty
+// attributes; what works on the tree recurses over the levels and climbs
+// them to resolve a prefix, and adding an attribute looks at all the others,
+// so without a limit a small body could take a core for minutes.
+const (
+	maxDepth      = 256
+	maxAttributes = 128
+)
+
 type parser struct {
 	s     string
 	pos   int
 	doc   *etree.Document
 	stack []*etree.Element
 	text  strings.Builder
+	// scope counts, for each prefix, the open elements that declare it.
+	scope map[string]int
+}
+
+// declare adds n to the count of each prefix el declares: 1 when it opens,
+// -1 when it closes.
+func (p *parser) declare(el *etree.Element, n int) {
+	for _, a := range el.Attr {
+		if a.Space == "xmlns" {
+			p.scope[a.Key] += n
+		}
+	}
 }
 
 func (p *parser) current() *etree.Element {
@@ -147,17 +170,19 @@ func (p *parser) endTag() error {
 		return malformed("tag mismatch: <%s> closed by </%s>", qualified(el.Space, el.Tag), name)
 	}
 	p.flush()
+	p.declare(el, -1)
 	p.stack = p.stack[:len(p.stack)-1]
 	p.pos += end + 1
 	return nil
 }
 
 func (p *parser) procInst() error {
-	end := strings.Index(p.s[p.pos:], "?>")
+	// From past "<?", so that "<?>" isn't one that ends where it starts.
+	end := strings.Index(p.s[p.pos+2:], "?>")
 	if end < 0 {
 		return malformed("unterminated processing instruction")
 	}
-	body := p.s[p.pos+2 : p.pos+end]
+	body := p.s[p.pos+2 : p.pos+2+end]
 	target := body
 	data := ""
 	if i := strings.IndexFunc(body, isXMLSpace); i >= 0 {
@@ -172,7 +197,7 @@ func (p *parser) procInst() error {
 	}
 	p.flush()
 	p.current().AddChild(etree.NewProcInst(target, data))
-	p.pos += end + 2
+	p.pos += 2 + end + 2
 	return nil
 }
 
@@ -205,6 +230,9 @@ func (p *parser) cdata() error {
 func (p *parser) startTag() error {
 	if len(p.stack) == 0 && p.doc.Root() != nil {
 		return malformed("content after the document element")
+	}
+	if len(p.stack) == maxDepth {
+		return malformed("more than %d levels", maxDepth)
 	}
 	i := p.pos + 1
 	nameEnd := i
@@ -262,6 +290,9 @@ func (p *parser) startTag() error {
 		if strings.IndexByte(raw, '<') >= 0 {
 			return malformed("'<' in the value of %s", key)
 		}
+		if len(el.Attr) == maxAttributes {
+			return malformed("more than %d attributes in <%s>", maxAttributes, name)
+		}
 		for _, a := range el.Attr {
 			if qualified(a.Space, a.Key) == key {
 				return malformed("attribute %s repeated", key)
@@ -272,11 +303,14 @@ func (p *parser) startTag() error {
 	}
 	p.flush()
 	p.current().AddChild(el)
-	if err := checkBindings(el); err != nil {
+	p.declare(el, 1)
+	if err := p.checkBindings(el); err != nil {
 		return err
 	}
 	p.pos = i
-	if !closed {
+	if closed {
+		p.declare(el, -1)
+	} else {
 		p.stack = append(p.stack, el)
 	}
 	return nil
@@ -284,18 +318,21 @@ func (p *parser) startTag() error {
 
 var attrWhitespace = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
+// bound says whether prefix is declared where the parser is.
+func (p *parser) bound(prefix string) bool { return prefix == "xml" || p.scope[prefix] > 0 }
+
 // checkBindings rejects prefixes nothing declares, as xmldom does.
-func checkBindings(el *etree.Element) error {
+func (p *parser) checkBindings(el *etree.Element) error {
 	for _, a := range el.Attr {
 		if a.Space == "xmlns" && a.Value == "" {
 			return malformed("xmlns:%s cannot be empty", a.Key)
 		}
 	}
-	if el.Space != "" && lookupPrefix(el, el.Space) == "" {
+	if el.Space != "" && !p.bound(el.Space) {
 		return malformed("unbound prefix %s", el.Space)
 	}
 	for _, a := range el.Attr {
-		if a.Space != "" && a.Space != "xmlns" && a.Space != "xml" && lookupPrefix(el, a.Space) == "" {
+		if a.Space != "" && a.Space != "xmlns" && !p.bound(a.Space) {
 			return malformed("unbound prefix %s", a.Space)
 		}
 	}

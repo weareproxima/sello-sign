@@ -580,7 +580,17 @@ pub struct SignatureEntry {
     )]
     pub organization_name: Option<Option<String>>,
     pub environment: Environment,
+    pub status: SignatureStatus,
+    /// Por qué no se firmó; `null` si se firmó.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::nullable"
+    )]
+    pub error: Option<Option<SignatureError>>,
+    /// En un intento que falló, vacío si el documento no lo trae, no se pudo leer o pasa de 1 MB.
     pub document_id: String,
+    /// Vacío si no se sabe.
     pub document_type: String,
     #[serde(
         default,
@@ -595,7 +605,9 @@ pub struct SignatureEntry {
         with = "crate::nullable"
     )]
     pub user_id: Option<Option<String>>,
+    /// El espacio que firmó, o que lo intentó.
     pub signed_by_workspace_id: String,
+    /// Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo antes.
     pub duration_ms: i64,
     pub created_at: String,
 }
@@ -609,6 +621,39 @@ pub struct SignatureEntryPage {
         with = "crate::nullable"
     )]
     pub next_cursor: Option<Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SignatureError {
+    /// El `type` del problema que respondió el API (`certificate-expired`, `invalid-document`…),
+    /// uno de los de `Problem`.
+    pub r#type: String,
+    /// Su `detail`, tal como se respondió.
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SignatureStatus {
+    #[serde(rename = "signed")]
+    Signed,
+    #[serde(rename = "failed")]
+    Failed,
+}
+
+impl SignatureStatus {
+    /// The value as the API writes it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Signed => "signed",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+impl std::fmt::Display for SignatureStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -708,6 +753,8 @@ pub struct Workspace {
 /// The query of `signatures.list`.
 #[derive(Debug, Clone, Default)]
 pub struct SignaturesListParams {
+    /// Solo lo que se firmó o solo lo que falló; sin él, todo.
+    pub status: Option<SignatureStatus>,
     pub organization_id: Option<String>,
     pub environment: Option<Environment>,
     pub from: Option<String>,

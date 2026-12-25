@@ -99,6 +99,11 @@ type Country interface {
 	// Sign signs a document. contentType is the request's media type
 	// ("application/json" or "application/xml", without parameters).
 	Sign(m Material, body []byte, contentType string, o Options) (Signed, error)
+	// Identify reads which document body is, without signing it: what Sign
+	// would answer, but with the ID empty when the document brings none, and
+	// the zero Document when it can't be read. The log says it of a document
+	// that couldn't be signed.
+	Identify(body []byte, contentType string) Document
 	// Verify checks a signature against the organization's material. A
 	// signature that does not check out, or cannot be read, is Valid: false
 	// with a nil error.
@@ -126,6 +131,8 @@ func (notImplemented) ParseCertificate(Upload) (Material, CertificateInfo, error
 func (notImplemented) Sign(Material, []byte, string, Options) (Signed, error) {
 	return Signed{}, ErrNotImplemented
 }
+
+func (notImplemented) Identify([]byte, string) Document { return Document{} }
 
 func (notImplemented) Verify(Material, []byte) (Verification, error) {
 	return Verification{}, ErrNotImplemented

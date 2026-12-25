@@ -38,9 +38,16 @@ func (o *jsonObject) get(key string) (jsonValue, bool) {
 	return v, ok
 }
 
+// maxDepth is how deep a document may nest. A DTE goes a handful of levels
+// down; JSON.parse had no limit, but this parser and stringify recurse, and
+// a goroutine's stack that overflows ends the process: a body of nothing but
+// "[" would do it.
+const maxDepth = 256
+
 type jsonParser struct {
-	s   string
-	pos int
+	s     string
+	pos   int
+	depth int
 }
 
 func parseJSON(s string) (jsonValue, error) {
@@ -74,9 +81,9 @@ func (p *jsonParser) value() (jsonValue, error) {
 	}
 	switch c := p.s[p.pos]; {
 	case c == '{':
-		return p.object()
+		return p.nested(p.object)
 	case c == '[':
-		return p.array()
+		return p.nested(p.array)
 	case c == '"':
 		return p.string()
 	case c == '-' || c >= '0' && c <= '9':
@@ -92,6 +99,17 @@ func (p *jsonParser) value() (jsonValue, error) {
 		return nil, nil
 	}
 	return nil, errJSON
+}
+
+// nested reads an object or an array, one level down.
+func (p *jsonParser) nested(read func() (jsonValue, error)) (jsonValue, error) {
+	if p.depth == maxDepth {
+		return nil, errJSON
+	}
+	p.depth++
+	v, err := read()
+	p.depth--
+	return v, err
 }
 
 func (p *jsonParser) object() (jsonValue, error) {

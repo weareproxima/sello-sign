@@ -103,6 +103,18 @@ func rootSignatures(root *etree.Element) []*etree.Element {
 	return out
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	doc, err := xmldsig.Parse(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(doc.Root())
+}
+
 // Verify checks, as sign-old did, the root's Signature (or the first one
 // anywhere, for envelopes such as procNFe): its RSA-SHA1 or RSA-SHA256
 // SignatureValue over SignedInfo, then each Reference, which must point by

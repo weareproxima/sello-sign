@@ -186,6 +186,10 @@ confianza, deje `127.0.0.1` y ponga delante un proxy con TLS (Caddy, nginx).
   `GET /workspaces/self/organizations`: con el certificado vencido, firmar
   responde `409 certificate-expired`.
 
+- **Lo que no se firmó.** El registro guarda también cada intento que falló,
+  con su motivo: `GET /workspaces/self/signatures?status=failed`, con una clave
+  que tenga `logs:read` (`-scopes sign,logs:read` al crearla). Sin
+  `SIGN_LOG_RETENTION_DAYS`, el registro no se borra nunca.
 - **El reloj.** La validez del certificado y, en los países que firman con
   XAdES, la hora de la firma salen del reloj de la máquina. Sin internet no se
   corrige solo: revíselo.

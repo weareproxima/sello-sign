@@ -278,14 +278,23 @@ type SignatureEntry struct {
 	// `null` si la organización se borró.
 	OrganizationName Nullable[string] `json:"organization_name,omitzero"`
 	Environment      Environment      `json:"environment"`
-	DocumentID       string           `json:"document_id"`
-	DocumentType     string           `json:"document_type"`
-	APIKeyID         Nullable[string] `json:"api_key_id,omitzero"`
+	Status           SignatureStatus  `json:"status"`
+	// Por qué no se firmó; `null` si se firmó.
+	Error Nullable[SignatureError] `json:"error,omitzero"`
+	// En un intento que falló, vacío si el documento no lo trae, no se pudo
+	// leer o pasa de 1 MB.
+	DocumentID string `json:"document_id"`
+	// Vacío si no se sabe.
+	DocumentType string           `json:"document_type"`
+	APIKeyID     Nullable[string] `json:"api_key_id,omitzero"`
 	// Quien firmó desde el panel.
-	UserID              Nullable[string] `json:"user_id,omitzero"`
-	SignedByWorkspaceID string           `json:"signed_by_workspace_id"`
-	DurationMs          int              `json:"duration_ms"`
-	CreatedAt           time.Time        `json:"created_at"`
+	UserID Nullable[string] `json:"user_id,omitzero"`
+	// El espacio que firmó, o que lo intentó.
+	SignedByWorkspaceID string `json:"signed_by_workspace_id"`
+	// Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo
+	// antes.
+	DurationMs int       `json:"duration_ms"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // SignatureEntryPage:
@@ -293,6 +302,23 @@ type SignatureEntryPage struct {
 	Items      []SignatureEntry `json:"items"`
 	NextCursor Nullable[string] `json:"next_cursor,omitzero"`
 }
+
+// SignatureError:
+type SignatureError struct {
+	// El `type` del problema que respondió el API (`certificate-expired`,
+	// `invalid-document`…), uno de los de `Problem`.
+	Type string `json:"type"`
+	// Su `detail`, tal como se respondió.
+	Detail string `json:"detail"`
+}
+
+// SignatureStatus:
+type SignatureStatus string
+
+const (
+	SignatureStatusSigned SignatureStatus = "signed"
+	SignatureStatusFailed SignatureStatus = "failed"
+)
 
 // Signed:
 type Signed struct {
@@ -355,6 +381,8 @@ type Workspace struct {
 
 // SignaturesListParams is the query of Signatures.List.
 type SignaturesListParams struct {
+	// Solo lo que se firmó o solo lo que falló; sin él, todo.
+	Status         SignatureStatus
 	OrganizationID string
 	Environment    Environment
 	From           *time.Time

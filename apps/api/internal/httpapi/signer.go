@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -119,8 +121,18 @@ func (s *Signer) active(ctx context.Context, org store.Organization, env model.E
 	return m, nil
 }
 
+// recovered turns a panic into an error: it's a bug reading someone's
+// document, and that request still answers and is logged as any other that
+// fails.
+func recovered(err *error) {
+	if v := recover(); v != nil {
+		*err = fmt.Errorf("panic: %v\n%s", v, debug.Stack())
+	}
+}
+
 // Sign signs body with the organization's active certificate in env.
-func (s *Signer) Sign(ctx context.Context, org store.Organization, env model.Environment, body []byte, contentType string) (signing.Signed, error) {
+func (s *Signer) Sign(ctx context.Context, org store.Organization, env model.Environment, body []byte, contentType string) (_ signing.Signed, err error) {
+	defer recovered(&err)
 	country, err := s.signer(org.Country)
 	if err != nil {
 		return signing.Signed{}, err
@@ -130,6 +142,29 @@ func (s *Signer) Sign(ctx context.Context, org store.Organization, env model.Env
 		return signing.Signed{}, err
 	}
 	return country.Sign(m, body, contentType, signing.Options{})
+}
+
+// maxIdentified is the largest document Identify reads, 1 MB: it reads what
+// the limits refused, which until then cost nothing.
+const maxIdentified = 1 << 20
+
+// Identify reads which document body is, as the organization's country
+// does, without a certificate and also if the country isn't offered here.
+// One it can't read, or that is too large to, is none.
+func (s *Signer) Identify(org store.Organization, body []byte, contentType string) signing.Document {
+	c, ok := s.registry.Lookup(org.Country)
+	if !ok || len(body) > maxIdentified {
+		return signing.Document{}
+	}
+	doc, err := func() (d signing.Document, err error) {
+		defer recovered(&err)
+		return c.Identify(body, contentType), nil
+	}()
+	if err != nil {
+		slog.Error("could not identify a document", "country", org.Country, "error", err)
+		return signing.Document{}
+	}
+	return doc
 }
 
 // Verify checks a signature against the organization's active certificate

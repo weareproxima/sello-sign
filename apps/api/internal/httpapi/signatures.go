@@ -1,16 +1,19 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"proxima.la/sello/sign/internal/auth"
 	"proxima.la/sello/sign/internal/model"
+	"proxima.la/sello/sign/internal/ratelimit"
 	"proxima.la/sello/sign/internal/signing"
 	"proxima.la/sello/sign/internal/store"
 )
@@ -74,6 +77,9 @@ func readDocument(w http.ResponseWriter, r *http.Request) ([]byte, *Problem) {
 	if errors.As(err, &tooLarge) {
 		return nil, problem(http.StatusRequestEntityTooLarge, "payload-too-large", "El documento es demasiado grande.")
 	}
+	if cutOff(err) {
+		return nil, errCutOff
+	}
 	if err != nil {
 		return nil, invalid("No se pudo leer el cuerpo.")
 	}
@@ -81,6 +87,20 @@ func readDocument(w http.ResponseWriter, r *http.Request) ([]byte, *Problem) {
 		return nil, invalid("El cuerpo está vacío: debe ser el documento.")
 	}
 	return body, nil
+}
+
+// errCutOff answers, if anyone is still there, a document whose connection
+// closed before it was whole.
+var errCutOff = invalid("No se pudo leer el cuerpo.")
+
+// cutOff says whether err, reading a body, is that whoever sent it left. A
+// timeout isn't: they may be waiting.
+func cutOff(err error) bool {
+	var n net.Error
+	if errors.As(err, &n) {
+		return !n.Timeout()
+	}
+	return errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // keyOrganization resolves X-Organization-Id among what a key reaches,
@@ -119,49 +139,121 @@ func (s *Server) keyOrganization(w http.ResponseWriter, r *http.Request, c *call
 	return org, true
 }
 
-// signAndRecord signs body for org in env, logs it and counts it in the
-// signing space, if its limits admit it. k is the key that signs; nil from
-// the panel, with userID.
-func (s *Server) signAndRecord(w http.ResponseWriter, r *http.Request, org store.Organization, signer string, env model.Environment, k *auth.Key, userID string) {
-	ct, prob := documentType(r)
-	if prob != nil {
-		writeProblem(w, prob)
-		return
+// maxFailuresPerMinute is how many failed attempts the log takes in a
+// minute of a space with an organization. A failure isn't counted in the
+// plan, and one that comes before the rate limit isn't limited either: an
+// integration that repeats a document that can't be signed, or anyone who
+// means to, would fill the database. Past it the answers are the same and
+// the log still shows what keeps failing.
+const maxFailuresPerMinute = 60
+
+// What logging a failure may add to its answer: asking the limiter and
+// writing the entry, each with its own time, so that one that hangs doesn't
+// take the other's.
+const (
+	failureLimiterTimeout = 500 * time.Millisecond
+	recordTimeout         = 2 * time.Second
+)
+
+// attempt is a document someone asks to sign: what is known of it so far.
+type attempt struct {
+	body        []byte
+	contentType string
+	signed      signing.Signed
+	// took is how long signing took; zero if it never got there.
+	took time.Duration
+}
+
+// sign reads the request's document and signs it for org in env, if the
+// limits of the signing space admit it. The attempt is what there was when
+// it stopped, also with a problem.
+func (s *Server) sign(w http.ResponseWriter, r *http.Request, org store.Organization, signer string, env model.Environment, k *auth.Key) (attempt, *Problem) {
+	var (
+		a    attempt
+		prob *Problem
+	)
+	if a.contentType, prob = documentType(r); prob != nil {
+		return a, prob
 	}
-	body, prob := readDocument(w, r)
-	if prob != nil {
-		writeProblem(w, prob)
-		return
+	if a.body, prob = readDocument(w, r); prob != nil {
+		return a, prob
 	}
-	if !s.admit(w, r, signer, env, k) {
-		return
-	}
-	keyID := ""
-	if k != nil {
-		keyID = k.ID
+	if prob = s.admit(w, r, signer, env, k); prob != nil {
+		return a, prob
 	}
 	start := time.Now()
-	signed, err := s.Signer.Sign(r.Context(), org, env, body, ct)
-	elapsed := time.Since(start)
+	signed, err := s.Signer.Sign(r.Context(), org, env, a.body, a.contentType)
+	a.took = time.Since(start)
 	if err != nil {
 		if p := signingProblem(err); p != nil {
-			writeProblem(w, p)
-			return
+			return a, p
 		}
-		internalError(w, r, err)
+		return a, internalProblem(r, err)
+	}
+	a.signed = signed
+	return a, nil
+}
+
+// signAndRecord signs the request's document for org in env, logs it and
+// counts it in the signing space, if its limits admit it; what isn't
+// signed is logged with why, and not counted. k is the key that signs; nil
+// from the panel, with userID.
+func (s *Server) signAndRecord(w http.ResponseWriter, r *http.Request, org store.Organization, signer string, env model.Environment, k *auth.Key, userID string) {
+	entry := store.NewSignature{OrganizationID: org.ID, SignedByWorkspaceID: signer, UserID: userID, Environment: env}
+	if k != nil {
+		entry.APIKeyID = k.ID
+	}
+	a, prob := s.sign(w, r, org, signer, env, k)
+	entry.Duration, entry.At = a.took, s.Now()
+	if prob != nil {
+		s.recordFailure(r, org, entry, a, prob)
+		writeProblem(w, prob)
 		return
 	}
-	if _, err := s.Store.RecordSignature(r.Context(), store.NewSignature{
-		OrganizationID: org.ID, SignedByWorkspaceID: signer, APIKeyID: keyID, UserID: userID, Environment: env,
-		DocumentID: signed.Document.ID, DocumentType: signed.Document.Type, Duration: elapsed, At: s.Now(),
-	}); err != nil {
+	doc := a.signed.Document
+	entry.DocumentID, entry.DocumentType = doc.ID, doc.Type
+	if _, err := s.Store.RecordSignature(r.Context(), entry); err != nil {
 		// The signature is good; only its log failed. It's answered, and
 		// the failure is loud.
 		slog.ErrorContext(r.Context(), "could not record a signature", "organization_id", org.ID, "workspace_id", signer, "error", err)
 	}
-	writeJSON(w, http.StatusOK, signedView{
-		Signature: string(signed.Signature), DocumentID: signed.Document.ID, DocumentType: signed.Document.Type,
-	})
+	writeJSON(w, http.StatusOK, signedView{Signature: string(a.signed.Signature), DocumentID: doc.ID, DocumentType: doc.Type})
+}
+
+// recordFailure logs an attempt that wasn't signed because of p, up to
+// maxFailuresPerMinute. Whatever happens here, the answer is p.
+func (s *Server) recordFailure(r *http.Request, org store.Organization, entry store.NewSignature, a attempt, p *Problem) {
+	if p == errCutOff || p == errInternal && r.Context().Err() != nil {
+		// Whoever asked left, and that's all that failed.
+		return
+	}
+	// Also if they leave now: it failed before.
+	ctx := context.WithoutCancel(r.Context())
+	if !s.logsFailure(ctx, entry) {
+		return
+	}
+	doc := s.Signer.Identify(org, a.body, a.contentType)
+	entry.DocumentID, entry.DocumentType = doc.ID, doc.Type
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
+	defer cancel()
+	if _, err := s.Store.RecordFailedSignature(ctx, entry, store.SignatureError{Type: p.Type, Detail: p.Detail}); err != nil {
+		slog.ErrorContext(ctx, "could not record a failed signature", "organization_id", org.ID,
+			"workspace_id", entry.SignedByWorkspaceID, "type", p.Type, "error", err)
+	}
+}
+
+// logsFailure says whether the log takes one more failure of the space with
+// the organization this minute; without the limiter, it does.
+func (s *Server) logsFailure(ctx context.Context, entry store.NewSignature) bool {
+	ctx, cancel := context.WithTimeout(ctx, failureLimiterTimeout)
+	defer cancel()
+	res, err := s.Limiter.Take(ctx, entry.At, ratelimit.Bucket{
+		Name: "failures:" + entry.SignedByWorkspaceID + ":" + entry.OrganizationID, Limit: maxFailuresPerMinute})
+	if err != nil {
+		slog.WarnContext(ctx, "rate limiter unavailable; logging a failed signature without it", "workspace_id", entry.SignedByWorkspaceID, "error", err)
+		return true
+	}
+	return res.Allowed
 }
 
 // signWithKey handles POST /signatures.
@@ -323,6 +415,13 @@ func (s *Server) listSignatures(w http.ResponseWriter, r *http.Request, c *call)
 			return
 		}
 		f.Environment = env
+	}
+	switch v := store.SignatureStatus(q.Get("status")); v {
+	case "", store.SignatureSigned, store.SignatureFailed:
+		f.Status = v
+	default:
+		writeProblem(w, invalid("«status» debe ser signed o failed."))
+		return
 	}
 	for name, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
 		if v := q.Get(name); v != "" {

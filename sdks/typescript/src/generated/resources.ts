@@ -40,12 +40,13 @@ export class Signatures {
 	/**
 	 * El registro de firmas.
 	 *
-	 * Lo que firmó el espacio y, para sus organizaciones, lo que firmó con ellas
-	 * otro espacio por delegación (`signed_by_workspace_id`, sin su `api_key_id`
-	 * ni su `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada firma
-	 * se guarda los días de `limits.retention_days` del espacio que la hizo,
-	 * también la que hizo con una organización de otro: después se borra del
-	 * registro, y sigue contada en el uso.
+	 * Lo que firmó el espacio y los intentos que fallaron (`status`, con su
+	 * motivo en `error`) y, para sus organizaciones, también lo de otro espacio
+	 * por delegación (`signed_by_workspace_id`, sin su `api_key_id` ni su
+	 * `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada entrada se
+	 * guarda los días de `limits.retention_days` del espacio que la hizo,
+	 * también con una organización de otro: después se borra del registro, y lo
+	 * que se firmó sigue contado en el uso.
 	 */
 	list(
 		params: T.SignaturesListParams = {},
@@ -56,6 +57,7 @@ export class Signatures {
 				method: 'GET',
 				path: '/workspaces/{workspace_id}/signatures',
 				query: {
+					status: params.status,
 					organization_id: params.organization_id,
 					environment: params.environment,
 					from: params.from,
@@ -70,7 +72,7 @@ export class Signatures {
 		)
 	}
 
-	/** Una firma del registro. */
+	/** Una firma del registro, o un intento que falló. */
 	retrieve(
 		signatureId: string,
 		options?: RequestOptions

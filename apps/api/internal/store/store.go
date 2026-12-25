@@ -280,4 +280,6 @@ type SignatureEntry struct {
 	SignedByWorkspaceID string
 	DurationMS          int
 	CreatedAt           time.Time
+	// Error is why it wasn't signed; nil if it was.
+	Error *SignatureError
 }

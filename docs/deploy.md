@@ -400,9 +400,13 @@ Desde el 2026-11-20 un push a `main` publica solo lo que cambió:
   solo cambia la documentación vuelve a construir y desplegar el API) y migra
   al arrancar.
 
-Fusionar es publicar: un cambio que el panel y el API necesitan en orden (el
-API primero, si el panel llama a algo nuevo) va en dos commits, empujados uno
-tras otro.
+Fusionar es publicar: un cambio que el panel y el API necesitan en orden va en
+dos commits, y el segundo se empuja cuando el primero ya está publicado (el
+_check_ de Workers Builds en verde, o el despliegue de Dokploy terminado): los
+dos corren por separado y ninguno espera al otro. El API primero, si el panel llama a algo
+nuevo; el panel primero, si el API empieza a responder algo que el panel
+publicado entendería mal (como los intentos que fallan de la migración `0007`,
+que uno anterior enseña como firmas).
 
 ## Volver atrás
 
@@ -413,7 +417,9 @@ tras otro.
 - **API:** en Dokploy, desplegar de nuevo el commit anterior. Las migraciones
   no se deshacen: si una dañó datos, se restaura una copia (hay una
   diaria, en R2: `docs/deployment.md` §5.4 de `../sello`). Las tablas de `public` y `auth` son de este Sign y nadie más las
-  lee: borrar la base entera es volver al principio.
+  lee: borrar la base entera es volver al principio. Un API anterior a la
+  migración `0007` lee el registro sin saber de los intentos que fallan: los
+  enseñaría como firmas (el uso no cambia, que se cuenta aparte).
 - **Cobro:** quitar `-sign` de su comando lo deja sin hablar con Sign.
 
 ## En local, como en Workers

@@ -65,6 +65,9 @@ func OpenValkey(ctx context.Context, url string) (*redis.Client, error) {
 	if err != nil {
 		return nil, errors.New("cache: REDIS_URL isn't a redis:// URL")
 	}
+	// Without it a command waits for its own timeouts, whatever the
+	// context's deadline is.
+	opts.ContextTimeoutEnabled = true
 	c := redis.NewClient(opts)
 	if err := c.Ping(ctx).Err(); err != nil {
 		_ = c.Close()

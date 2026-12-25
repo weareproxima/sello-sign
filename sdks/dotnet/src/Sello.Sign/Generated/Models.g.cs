@@ -956,13 +956,26 @@ public sealed class SignatureEntry
     public SignEnvironment Environment { get; set; }
 
     /// <summary>
-    /// The &lt;c&gt;document_id&lt;/c&gt; member.
+    /// The &lt;c&gt;status&lt;/c&gt; member.
+    /// </summary>
+    [JsonPropertyName("status")]
+    public SignatureStatus Status { get; set; }
+
+    /// <summary>
+    /// Por qué no se firmó; `null` si se firmó.
+    /// </summary>
+    [JsonPropertyName("error")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<SignatureError> Error { get; set; }
+
+    /// <summary>
+    /// En un intento que falló, vacío si el documento no lo trae, no se pudo leer o pasa de 1 MB.
     /// </summary>
     [JsonPropertyName("document_id")]
     public string DocumentId { get; set; } = default!;
 
     /// <summary>
-    /// The &lt;c&gt;document_type&lt;/c&gt; member.
+    /// Vacío si no se sabe.
     /// </summary>
     [JsonPropertyName("document_type")]
     public string DocumentType { get; set; } = default!;
@@ -982,13 +995,13 @@ public sealed class SignatureEntry
     public Optional<string> UserId { get; set; }
 
     /// <summary>
-    /// The &lt;c&gt;signed_by_workspace_id&lt;/c&gt; member.
+    /// El espacio que firmó, o que lo intentó.
     /// </summary>
     [JsonPropertyName("signed_by_workspace_id")]
     public string SignedByWorkspaceId { get; set; } = default!;
 
     /// <summary>
-    /// The &lt;c&gt;duration_ms&lt;/c&gt; member.
+    /// Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo antes.
     /// </summary>
     [JsonPropertyName("duration_ms")]
     public int DurationMs { get; set; }
@@ -1017,6 +1030,48 @@ public sealed class SignatureEntryPage
     [JsonPropertyName("next_cursor")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> NextCursor { get; set; }
+}
+
+/// <summary>
+/// SignatureError
+/// </summary>
+public sealed class SignatureError
+{
+    /// <summary>
+    /// El `type` del problema que respondió el API (`certificate-expired`, `invalid-document`…), uno de los de
+    /// `Problem`.
+    /// </summary>
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = default!;
+
+    /// <summary>
+    /// Su `detail`, tal como se respondió.
+    /// </summary>
+    [JsonPropertyName("detail")]
+    public string Detail { get; set; } = default!;
+}
+
+/// <summary>
+/// SignatureStatus
+/// </summary>
+/// <param name="Value">The value as the API writes it.</param>
+[JsonConverter(typeof(StringEnumConverter<SignatureStatus>))]
+public readonly record struct SignatureStatus(string Value) : IStringEnum<SignatureStatus>
+{
+    /// <summary><c>signed</c></summary>
+    public static SignatureStatus Signed { get; } = new("signed");
+
+    /// <summary><c>failed</c></summary>
+    public static SignatureStatus Failed { get; } = new("failed");
+
+    /// <inheritdoc/>
+    public static SignatureStatus From(string value) => new(value);
+
+    /// <inheritdoc/>
+    public override string ToString() => Value;
+
+    /// <summary>The value <paramref name="value"/>.</summary>
+    public static implicit operator SignatureStatus(string value) => new(value);
 }
 
 /// <summary>
@@ -1218,6 +1273,11 @@ public sealed class Workspace
 /// </summary>
 public sealed class SignaturesListParams
 {
+    /// <summary>
+    /// Solo lo que se firmó o solo lo que falló; sin él, todo.
+    /// </summary>
+    public SignatureStatus? Status { get; set; }
+
     /// <summary>
     /// The &lt;c&gt;organization_id&lt;/c&gt; member.
     /// </summary>

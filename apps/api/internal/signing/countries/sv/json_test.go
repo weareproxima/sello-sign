@@ -32,3 +32,20 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// Past maxDepth it's refused: 10 MB of "[" would overflow the stack, which
+// ends the process and no recover catches.
+func TestDepth(t *testing.T) {
+	arrays := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	objects := func(n int) string { return strings.Repeat(`{"a":`, n) + "1" + strings.Repeat("}", n) }
+	for _, ok := range []string{arrays(maxDepth), objects(maxDepth), "[" + arrays(maxDepth-1) + "," + arrays(maxDepth-1) + "]"} {
+		if _, err := parseJSON(ok); err != nil {
+			t.Errorf("%d levels: %v", maxDepth, err)
+		}
+	}
+	for _, bad := range []string{arrays(maxDepth + 1), objects(maxDepth + 1), strings.Repeat("[", 10<<20), strings.Repeat(`{"a":`, 2<<20)} {
+		if _, err := parseJSON(bad); err == nil {
+			t.Errorf("%d bytes nested past the limit parsed", len(bad))
+		}
+	}
+}

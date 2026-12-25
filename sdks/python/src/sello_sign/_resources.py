@@ -44,6 +44,7 @@ class Signatures:
     def list(
         self,
         *,
+        status: SignatureStatus | NotGiven = NOT_GIVEN,
         organization_id: str | NotGiven = NOT_GIVEN,
         environment: Environment | NotGiven = NOT_GIVEN,
         from_: str | NotGiven = NOT_GIVEN,
@@ -54,21 +55,21 @@ class Signatures:
     ) -> SyncPage[SignatureEntry]:
         """El registro de firmas.
 
-        Lo que firmó el espacio y, para sus organizaciones, lo que firmó con ellas otro
-        espacio por delegación (`signed_by_workspace_id`, sin su `api_key_id` ni su
-        `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada firma se guarda
-        los días de `limits.retention_days` del espacio que la hizo, también la que hizo
-        con una organización de otro: después se borra del registro, y sigue contada en
-        el uso.
+        Lo que firmó el espacio y los intentos que fallaron (`status`, con su motivo en
+        `error`) y, para sus organizaciones, también lo de otro espacio por delegación
+        (`signed_by_workspace_id`, sin su `api_key_id` ni su `user_id`). Pide
+        `logs:read`. Nunca guarda el documento. Cada entrada se guarda los días de
+        `limits.retention_days` del espacio que la hizo, también con una organización de
+        otro: después se borra del registro, y lo que se firmó sigue contado en el uso.
         """
-        return self._core.page(Spec("GET", "/workspaces/{workspace_id}/signatures", query=omit({"organization_id": organization_id, "environment": environment, "from": from_, "to": to, "limit": limit, "cursor": cursor}), retry_safe=True, response="json"), options)
+        return self._core.page(Spec("GET", "/workspaces/{workspace_id}/signatures", query=omit({"status": status, "organization_id": organization_id, "environment": environment, "from": from_, "to": to, "limit": limit, "cursor": cursor}), retry_safe=True, response="json"), options)
 
     def retrieve(
         self,
         signature_id: str,
         **options: Unpack[RequestOptions],
     ) -> SignatureEntry:
-        """Una firma del registro."""
+        """Una firma del registro, o un intento que falló."""
         return cast("SignatureEntry", self._core.request(Spec("GET", f"/workspaces/{{workspace_id}}/signatures/{quote(signature_id)}", retry_safe=True, response="json"), options))
 
 
@@ -399,6 +400,7 @@ class AsyncSignatures:
     async def list(
         self,
         *,
+        status: SignatureStatus | NotGiven = NOT_GIVEN,
         organization_id: str | NotGiven = NOT_GIVEN,
         environment: Environment | NotGiven = NOT_GIVEN,
         from_: str | NotGiven = NOT_GIVEN,
@@ -409,21 +411,21 @@ class AsyncSignatures:
     ) -> AsyncPage[SignatureEntry]:
         """El registro de firmas.
 
-        Lo que firmó el espacio y, para sus organizaciones, lo que firmó con ellas otro
-        espacio por delegación (`signed_by_workspace_id`, sin su `api_key_id` ni su
-        `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada firma se guarda
-        los días de `limits.retention_days` del espacio que la hizo, también la que hizo
-        con una organización de otro: después se borra del registro, y sigue contada en
-        el uso.
+        Lo que firmó el espacio y los intentos que fallaron (`status`, con su motivo en
+        `error`) y, para sus organizaciones, también lo de otro espacio por delegación
+        (`signed_by_workspace_id`, sin su `api_key_id` ni su `user_id`). Pide
+        `logs:read`. Nunca guarda el documento. Cada entrada se guarda los días de
+        `limits.retention_days` del espacio que la hizo, también con una organización de
+        otro: después se borra del registro, y lo que se firmó sigue contado en el uso.
         """
-        return await self._core.page(Spec("GET", "/workspaces/{workspace_id}/signatures", query=omit({"organization_id": organization_id, "environment": environment, "from": from_, "to": to, "limit": limit, "cursor": cursor}), retry_safe=True, response="json"), options)
+        return await self._core.page(Spec("GET", "/workspaces/{workspace_id}/signatures", query=omit({"status": status, "organization_id": organization_id, "environment": environment, "from": from_, "to": to, "limit": limit, "cursor": cursor}), retry_safe=True, response="json"), options)
 
     async def retrieve(
         self,
         signature_id: str,
         **options: Unpack[RequestOptions],
     ) -> SignatureEntry:
-        """Una firma del registro."""
+        """Una firma del registro, o un intento que falló."""
         return cast("SignatureEntry", await self._core.request(Spec("GET", f"/workspaces/{{workspace_id}}/signatures/{quote(signature_id)}", retry_safe=True, response="json"), options))
 
 

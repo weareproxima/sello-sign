@@ -14,8 +14,11 @@ import (
 
 // fakeCountry signs with Ed25519: a test's stand-in for a real signer.
 // A certificate is the bytes "fake:<tax id>"; a document is JSON with an
-// "id" and a "type"; a signature is "<base64 body>.<base64 signature>".
+// "id" and a "type"; a signature is "<base64 body>.<base64 signature>". It
+// panics reading panicBody.
 type fakeCountry struct{ code string }
+
+const panicBody = `{"id":"panic"}`
 
 func (f fakeCountry) Code() string { return f.code }
 
@@ -39,6 +42,9 @@ func (f fakeCountry) Sign(m signing.Material, body []byte, contentType string, _
 	if contentType != "application/json" {
 		return signing.Signed{}, signing.ErrUnsupportedContentType
 	}
+	if string(body) == panicBody {
+		panic("a bug")
+	}
 	var doc struct{ ID, Type string }
 	if err := json.Unmarshal(body, &doc); err != nil || doc.ID == "" {
 		return signing.Signed{}, signing.ErrInvalidDocument
@@ -46,6 +52,17 @@ func (f fakeCountry) Sign(m signing.Material, body []byte, contentType string, _
 	sig := ed25519.Sign(m.Key.(ed25519.PrivateKey), body)
 	out := base64.RawURLEncoding.EncodeToString(body) + "." + base64.RawURLEncoding.EncodeToString(sig)
 	return signing.Signed{Signature: []byte(out), ContentType: "application/jose", Document: signing.Document{ID: doc.ID, Type: doc.Type}}, nil
+}
+
+func (f fakeCountry) Identify(body []byte, contentType string) signing.Document {
+	if string(body) == panicBody {
+		panic("a bug")
+	}
+	var doc struct{ ID, Type string }
+	if contentType != "application/json" || json.Unmarshal(body, &doc) != nil {
+		return signing.Document{}
+	}
+	return signing.Document{ID: doc.ID, Type: doc.Type}
 }
 
 func (f fakeCountry) Verify(m signing.Material, signature []byte) (signing.Verification, error) {

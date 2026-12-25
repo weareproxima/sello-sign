@@ -394,7 +394,7 @@ var mcpTools = []mcpTool{
 			Name: "sign_document",
 			Description: "Signs an electronic invoicing document with the organization's active certificate in the key's environment, with its country's method (POST /signatures). " +
 				"Pass a JSON document as an object (El Salvador, Honduras) or an XML document as a string (the other countries Sign signs); a string that is JSON text is signed as JSON. " +
-				"Each call counts against the workspace's per-minute and monthly limits and is recorded in the signing log. Returns `signature` (a JWS in El Salvador and Honduras, the signed XML in the other countries), `document_id` and `document_type`.",
+				"Each call counts against the workspace's per-minute limit and, if it signs, against the monthly one. The signing log records it, also when it fails, with why. Returns `signature` (a JWS in El Salvador and Honduras, the signed XML in the other countries), `document_id` and `document_type`.",
 			InputSchema: object(schemaProps{
 				"organization": argOrganizationRef,
 				"document": map[string]any{
@@ -731,9 +731,11 @@ var mcpTools = []mcpTool{
 		scope: model.ScopeLogsRead,
 		tool: &mcp.Tool{
 			Name: "list_signatures",
-			Description: "Lists the signing log, newest first (GET /workspaces/self/signatures): organization, environment, document id and type, the key or person that signed, " +
-				"the workspace that signed (another one, by delegation) and how long it took. Never the document. Entries last the signing workspace's retention.",
+			Description: "Lists the signing log, newest first (GET /workspaces/self/signatures): what was signed (`status` signed) and the attempts that failed (`status` failed, with the API's answer in `error`: `type` and `detail`). " +
+				"Each with its organization, environment, document id and type, the key or person that signed, " +
+				"the workspace that signed (another one, by delegation) and how long it took. Never the document. Entries last the signing workspace's retention. To find out why documents aren't being signed, ask for `status` failed.",
 			InputSchema: object(schemaProps{
+				"status":          schemaEnum("Only what was signed, or only what failed; both without it.", "signed", "failed"),
 				"organization_id": argOrganizationID,
 				"environment":     schemaEnum("Only this environment.", "test", "prod"),
 				"from":            schemaString("From this instant, RFC 3339 (2026-11-01T00:00:00Z)."),
@@ -745,6 +747,7 @@ var mcpTools = []mcpTool{
 		},
 		call: func(raw json.RawMessage) (mcpCall, error) {
 			var a struct {
+				Status         string `json:"status"`
 				OrganizationID string `json:"organization_id"`
 				Environment    string `json:"environment"`
 				From           string `json:"from"`
@@ -755,7 +758,7 @@ var mcpTools = []mcpTool{
 				return mcpCall{}, err
 			}
 			q := a.query()
-			for k, v := range map[string]string{"organization_id": a.OrganizationID, "environment": a.Environment, "from": a.From, "to": a.To} {
+			for k, v := range map[string]string{"status": a.Status, "organization_id": a.OrganizationID, "environment": a.Environment, "from": a.From, "to": a.To} {
 				if v != "" {
 					q.Set(k, v)
 				}
@@ -767,7 +770,7 @@ var mcpTools = []mcpTool{
 		scope: model.ScopeLogsRead,
 		tool: &mcp.Tool{
 			Name:        "get_signature",
-			Description: "Returns one entry of the signing log (GET /workspaces/self/signatures/{id}).",
+			Description: "Returns one entry of the signing log, a signature or an attempt that failed (GET /workspaces/self/signatures/{id}).",
 			InputSchema: object(schemaProps{"signature_id": schemaString("The entry's `id`, as list_signatures gives it.")}, "signature_id"),
 			Annotations: titled(readOnly, "Get a signature"),
 		},

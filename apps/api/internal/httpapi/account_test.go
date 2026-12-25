@@ -162,9 +162,9 @@ func TestVerifyWithToken(t *testing.T) {
 	h.expect(verify(key, org, map[string]any{"signature": sig, "environment": "test"}), 200)
 	h.expect(verify(key, org, map[string]any{"signature": sig, "environment": "prod"}), 400, "invalid-request")
 
-	// Nothing of it is logged.
+	// Nothing of it is logged: only signing d1, and failing to sign d2.
 	log := h.expect(h.do("GET", "/workspaces/"+ws+"/signatures", ana, nil), 200).items(t)
-	if len(log) != 1 {
+	if len(log) != 2 || log[0]["document_id"] != "d2" || log[1]["document_id"] != "d1" {
 		t.Fatalf("verifying logged something: %v", log)
 	}
 }

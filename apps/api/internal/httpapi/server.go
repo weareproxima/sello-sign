@@ -242,10 +242,15 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	})
 }
 
+// internalProblem logs err, which the answer doesn't say, and is the 500.
+func internalProblem(r *http.Request, err error) *Problem {
+	slog.ErrorContext(r.Context(), "internal error", "route", r.Pattern, "error", err)
+	return errInternal
+}
+
 // internalError logs err and answers 500.
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "internal error", "route", r.Pattern, "error", err)
-	writeProblem(w, errInternal)
+	writeProblem(w, internalProblem(r, err))
 }
 
 // maxJSON caps a JSON body; a certificate in base64 fits well.

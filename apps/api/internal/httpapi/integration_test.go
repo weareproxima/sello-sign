@@ -122,7 +122,7 @@ func TestSelfHostedFlow(t *testing.T) {
 	h.expect(h.do("GET", "/workspaces/self/api-keys", readKey, nil), 403, "forbidden")
 
 	// The log and the usage.
-	log := h.expect(h.do("GET", "/workspaces/self/signatures", key, nil), 200).items(t)
+	log := h.expect(h.do("GET", "/workspaces/self/signatures?status=signed", key, nil), 200).items(t)
 	if len(log) != 2 || log[0]["document_id"] != "d2" || log[0]["organization_name"] != "Empresa" || log[0]["signed_by_workspace_id"] != ws {
 		t.Fatalf("log = %v", log)
 	}
@@ -153,10 +153,11 @@ func TestSelfHostedFlow(t *testing.T) {
 	h.expect(h.do("DELETE", "/workspaces/"+ws+"/api-keys/"+signKeyID, ana, nil), 204)
 	h.expect(h.do("POST", "/signatures", key, `{"id":"x"}`, "X-Organization-Id", org), 401, "unauthorized")
 
-	// Deleting the organization; its log stays, without its name.
+	// Deleting the organization; its log (three signatures and three
+	// failures) stays, without its name.
 	h.expect(h.do("DELETE", "/workspaces/"+ws+"/organizations/"+org, ana, nil), 204)
 	log = h.expect(h.do("GET", "/workspaces/"+ws+"/signatures", ana, nil), 200).items(t)
-	if len(log) != 3 || log[0]["organization_name"] != nil {
+	if len(log) != 6 || log[0]["organization_name"] != nil {
 		t.Fatalf("log after delete = %v", log)
 	}
 }

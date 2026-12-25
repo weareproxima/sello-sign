@@ -39,15 +39,17 @@ func (s *SignaturesService) Sign(ctx context.Context, organization string, docum
 
 // List: El registro de firmas.
 //
-// Lo que firmó el espacio y, para sus organizaciones, lo que firmó con ellas
-// otro espacio por delegación (`signed_by_workspace_id`, sin su `api_key_id`
-// ni su `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada firma se
-// guarda los días de `limits.retention_days` del espacio que la hizo, también
-// la que hizo con una organización de otro: después se borra del registro, y
-// sigue contada en el uso.
+// Lo que firmó el espacio y los intentos que fallaron (`status`, con su motivo
+// en `error`) y, para sus organizaciones, también lo de otro espacio por
+// delegación (`signed_by_workspace_id`, sin su `api_key_id` ni su `user_id`).
+// Pide `logs:read`. Nunca guarda el documento. Cada entrada se guarda los días
+// de `limits.retention_days` del espacio que la hizo, también con una
+// organización de otro: después se borra del registro, y lo que se firmó sigue
+// contado en el uso.
 func (s *SignaturesService) List(ctx context.Context, params *SignaturesListParams, opts ...Option) (*Page[SignatureEntry], error) {
 	q := url.Values{}
 	if params != nil {
+		setString(q, "status", params.Status)
 		setString(q, "organization_id", params.OrganizationID)
 		setString(q, "environment", params.Environment)
 		setTime(q, "from", params.From)
@@ -77,7 +79,7 @@ func (s *SignaturesService) ListAutoPaging(ctx context.Context, params *Signatur
 	})
 }
 
-// Retrieve: Una firma del registro.
+// Retrieve: Una firma del registro, o un intento que falló.
 func (s *SignaturesService) Retrieve(ctx context.Context, signatureID string, opts ...Option) (*SignatureEntry, error) {
 	out := new(SignatureEntry)
 	if err := s.c.do(ctx, spec{method: "GET", path: "/workspaces/{workspace_id}/signatures/" + url.PathEscape(signatureID), retrySafe: true}, out, opts); err != nil {

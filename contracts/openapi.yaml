@@ -56,6 +56,11 @@ paths:
         delegación, y ahí se aplican los límites: las firmas por minuto de
         la clave y del espacio (`429 rate-limited`) y las del mes del plan
         del espacio en el ambiente (`429 monthly-limit-reached`).
+
+        El registro de firmas guarda cada intento con una organización que la
+        clave alcanza, también el que falla, con su motivo
+        (`GET /workspaces/{workspace_id}/signatures`). Lo que falla no cuenta
+        en el mes.
       security:
         - apiKey: []
       parameters:
@@ -1346,13 +1351,29 @@ paths:
       x-scalar-method: signatures.list
       summary: El registro de firmas
       description: |
-        Lo que firmó el espacio y, para sus organizaciones, lo que firmó con
-        ellas otro espacio por delegación (`signed_by_workspace_id`, sin su
-        `api_key_id` ni su `user_id`). Pide `logs:read`. Nunca guarda el
-        documento. Cada firma se guarda los días de `limits.retention_days`
-        del espacio que la hizo, también la que hizo con una organización de
-        otro: después se borra del registro, y sigue contada en el uso.
+        Lo que firmó el espacio y los intentos que fallaron (`status`, con su
+        motivo en `error`) y, para sus organizaciones, también lo de otro
+        espacio por delegación (`signed_by_workspace_id`, sin su `api_key_id`
+        ni su `user_id`). Pide `logs:read`. Nunca guarda el documento. Cada
+        entrada se guarda los días de `limits.retention_days` del espacio que
+        la hizo, también con una organización de otro: después se borra del
+        registro, y lo que se firmó sigue contado en el uso.
+
+        Lo que falló (`status: failed`) trae en `error` lo que respondió el
+        API: un certificado vencido, un documento que no vale, un límite. No
+        cuenta en el uso. Se registra desde que se sabe la organización (sin
+        una credencial válida, sin `sign` o con una organización que no se
+        alcanza no hay entrada; tampoco si la conexión se corta mientras llega
+        el documento) y hasta 60 por minuto de un espacio con cada
+        organización: lo que pasa de ahí responde lo mismo y no queda. El
+        dueño de una organización no ve lo de otro espacio que detuvo algo de
+        ese espacio (`rate-limited`, `monthly-limit-reached`,
+        `workspace-closed`).
       parameters:
+        - name: status
+          in: query
+          description: Solo lo que se firmó o solo lo que falló; sin él, todo.
+          schema: { $ref: '#/components/schemas/SignatureStatus' }
         - name: organization_id
           in: query
           schema: { type: string, format: uuid }
@@ -1369,7 +1390,7 @@ paths:
         - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Las firmas, de la más nueva a la más antigua.
+          description: Las firmas y los intentos que fallaron, del más nuevo al más antiguo.
           content:
             application/json:
               schema:
@@ -1394,7 +1415,7 @@ paths:
       tags: [Registro]
       operationId: getSignature
       x-scalar-method: signatures.retrieve
-      summary: Una firma del registro
+      summary: Una firma del registro, o un intento que falló
       responses:
         '200':
           description: La firma.
@@ -2167,6 +2188,19 @@ components:
           description: Las firmas por minuto de la clave, además de las del espacio; `null`, sin límite propio.
         last_used_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
+    SignatureStatus:
+      type: string
+      enum: [signed, failed]
+    SignatureError:
+      type: object
+      required: [type, detail]
+      properties:
+        type:
+          type: string
+          description: El `type` del problema que respondió el API (`certificate-expired`, `invalid-document`…), uno de los de `Problem`.
+        detail:
+          type: string
+          description: Su `detail`, tal como se respondió.
     SignatureEntry:
       type: object
       required:
@@ -2175,6 +2209,8 @@ components:
           organization_id,
           organization_name,
           environment,
+          status,
+          error,
           document_id,
           document_type,
           api_key_id,
@@ -2192,13 +2228,28 @@ components:
             description: '`null` si la organización se borró.',
           }
         environment: { $ref: '#/components/schemas/Environment' }
-        document_id: { type: string }
-        document_type: { type: string }
+        status: { $ref: '#/components/schemas/SignatureStatus' }
+        error:
+          description: Por qué no se firmó; `null` si se firmó.
+          oneOf:
+            - $ref: '#/components/schemas/SignatureError'
+            - type: 'null'
+        document_id:
+          type: string
+          description: En un intento que falló, vacío si el documento no lo trae, no se pudo leer o pasa de 1 MB.
+        document_type:
+          type: string
+          description: Vacío si no se sabe.
         api_key_id: { type: [string, 'null'], format: uuid }
         user_id:
           { type: [string, 'null'], description: Quien firmó desde el panel. }
-        signed_by_workspace_id: { type: string, format: uuid }
-        duration_ms: { type: integer }
+        signed_by_workspace_id:
+          type: string
+          format: uuid
+          description: El espacio que firmó, o que lo intentó.
+        duration_ms:
+          type: integer
+          description: Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo antes.
         created_at: { type: string, format: date-time }
     AuditAction:
       type: string

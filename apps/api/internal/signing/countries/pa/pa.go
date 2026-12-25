@@ -102,6 +102,18 @@ func (country) Sign(m signing.Material, body []byte, contentType string, o signi
 	return signing.Signed{Signature: xmldsig.Serialize(doc), ContentType: "application/xml", Document: meta}, nil
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	doc, err := xmldsig.Parse(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(doc.Root())
+}
+
 // Verify applies the DGI's rule, as sign-old did: the RSA-SHA256 signature
 // of the exclusive C14N of SignedInfo, exactly one Reference with URI="",
 // and its digest over the exclusive C14N of the rFE without the Signature,

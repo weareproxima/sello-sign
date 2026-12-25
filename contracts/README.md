@@ -135,7 +135,8 @@ propia) no hay ninguno salvo los que se configuren: los de la consola
   `409 organization-limit-reached` (con `limit`).
 - **Miembros:** en la nube, son miembros los primeros `limits.members`
   asientos que empuja billing.
-- **Retención:** el registro de firmas guarda cada una los días de
+- **Retención:** el registro de firmas guarda cada una, y cada intento que
+  falló, los días de
   `limits.retention_days` del espacio que la hizo (`null`, sin plazo); una
   tarea la borra cada hora, en una instancia a la vez. Lo contado en el uso se
   queda.
@@ -325,14 +326,32 @@ propia) no hay ninguno salvo los que se configuren: los de la consola
 
 ## Registro de firmas
 
-- `GET /workspaces/{w}/signatures?organization_id=&environment=&from=&to=&limit=&cursor=`
-  → `{ "items": [{ "id", "organization_id", "organization_name", "environment", "document_id", "document_type", "api_key_id", "user_id", "signed_by_workspace_id", "duration_ms", "created_at" }], "next_cursor" }`.
+- `GET /workspaces/{w}/signatures?status=&organization_id=&environment=&from=&to=&limit=&cursor=`
+  → `{ "items": [{ "id", "organization_id", "organization_name", "environment", "status", "error", "document_id", "document_type", "api_key_id", "user_id", "signed_by_workspace_id", "duration_ms", "created_at" }], "next_cursor" }`.
   El dueño de una organización ve también lo que firmó con ella otro espacio
   por delegación (`signed_by_workspace_id`, sin su `api_key_id` ni su
   `user_id`); `user_id` es quien firmó desde el panel, y `organization_name`
   es `null` si la organización se borró. Cada entrada dura lo que la retención
   del espacio que firmó («Límites»).
-- `GET /workspaces/{w}/signatures/{s}`.
+- **Lo que falla también queda** (`status`: `signed` o `failed`; el filtro
+  `status` da solo unas u otras, y sin él, todo): cada intento de firmar, por
+  una clave, por el servidor MCP o desde el panel, con lo que respondió el API
+  en `error` (`{ "type", "detail" }`, los de su problema; `null` si se firmó).
+  - Desde que se sabe con qué organización: lo que se detiene antes (sin una
+    credencial válida, sin el permiso `sign`, sin organización o con una que
+    no se alcanza) no deja entrada, ni una conexión que se corta mientras
+    llega el documento.
+  - `document_id` y `document_type` son los del documento si se pudieron leer,
+    y si no, o si el documento pasa de 1 MB, vacíos. Nunca se guarda el
+    documento.
+  - No cuenta en el uso, ni en la cuota del mes.
+  - Hasta 60 por minuto de un espacio con cada organización, para que una
+    integración que repite lo mismo sin parar no llene el registro. Lo que
+    pasa de ahí responde igual y no queda. Las firmas quedan siempre.
+  - El dueño de una organización ve lo que falló con ella en otro espacio,
+    salvo lo que detuvo algo de ese espacio (`rate-limited`,
+    `monthly-limit-reached`, `workspace-closed`).
+- `GET /workspaces/{w}/signatures/{s}`: una entrada, firmada o fallida.
 
 ## Registro de actividad
 

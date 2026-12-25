@@ -2,6 +2,8 @@ package xmldsig
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -33,9 +35,41 @@ func TestParseSerialize(t *testing.T) {
 	for _, bad := range []string{
 		"", " <?xml version=\"1.0\"?><a/>", "<!DOCTYPE a><a/>", "<a></b>", "<a>", "<a b='1' b='2'/>",
 		"<a b='<'/>", "<p:a/>", "<a p:b='1'/>", "<a/><b/>", "<a xmlns:p=''/>", "\xff<a/>", "text", "<a b=1/>",
+		// A processing instruction that ends where it starts, and a prefix
+		// past the element that declares it.
+		"<?>", "<a><?></a>", "<a><b xmlns:p='u'/><p:c/></a>", "<a><b xmlns:p='u'><p:d/></b><p:c/></a>", "<a><b xmlns:p='u'/><c p:d=''/></a>",
 	} {
 		if _, err := Parse([]byte(bad)); !errors.Is(err, ErrMalformed) {
 			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
+
+// The limits, which no fiscal document reaches, are what keeps a small body
+// from costing minutes.
+func TestParseLimits(t *testing.T) {
+	nested := func(n int) string {
+		return "<p:a xmlns:p='u'>" + strings.Repeat("<p:a>", n-1) + strings.Repeat("</p:a>", n)
+	}
+	wide := func(n int) string {
+		var b strings.Builder
+		b.WriteString("<a")
+		for i := range n {
+			fmt.Fprintf(&b, " b%d=''", i)
+		}
+		return b.String() + "/>"
+	}
+	for name, ok := range map[string]string{
+		"levels": nested(maxDepth), "attributes": wide(maxAttributes),
+		"declared twice": "<p:a xmlns:p='u'><b xmlns:p='v'/><c xmlns:p='w'></c><p:d/></p:a>",
+	} {
+		if _, err := Parse([]byte(ok)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, bad := range map[string]string{"levels": nested(maxDepth + 1), "attributes": wide(maxAttributes + 1)} {
+		if _, err := Parse([]byte(bad)); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s over the limit: %v", name, err)
 		}
 	}
 }

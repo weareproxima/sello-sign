@@ -276,6 +276,14 @@ func template(id ids, cert xades.Certificate, keyValue [2]string, props string, 
 	}, "")
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	return metadata(body)
+}
+
 func (country) Verify(m signing.Material, signature []byte) (signing.Verification, error) {
 	if m.Certificate == nil || !verify(m, signature) {
 		return signing.Verification{}, nil

@@ -1,7 +1,7 @@
 use futures_util::TryStreamExt;
 use sello_sign::{
     problem_types, ApiKeyInput, Client, Document, Environment, Error, OrganizationInput,
-    OrganizationUpdate, OrganizationsListParams, OrganizationsListRelation, Scope,
+    OrganizationUpdate, OrganizationsListParams, OrganizationsListRelation, Scope, SignatureStatus,
     SignaturesListParams, VerificationInput,
 };
 use serde_json::{json, Value};
@@ -524,13 +524,17 @@ async fn every_page() {
 async fn one_page() {
     let (server, client) = setup().await;
     let entry = json!({"id": "S", "organization_id": ORG, "organization_name": null, "environment": "prod",
+        "status": "signed", "error": null,
         "document_id": "D", "document_type": "01", "api_key_id": null, "user_id": null,
         "signed_by_workspace_id": "W", "duration_ms": 12, "created_at": "2026-12-17T15:04:05Z"});
+    let mut failed = entry.clone();
+    failed["status"] = json!("failed");
+    failed["error"] = json!({"type": "certificate-expired", "detail": "El certificado venció."});
     on(
         &server,
         "GET",
         "/workspaces/self/signatures",
-        ok(json!({"items": [entry], "next_cursor": "n"})),
+        ok(json!({"items": [entry, failed], "next_cursor": "n"})),
     )
     .await;
     let page = client
@@ -541,7 +545,12 @@ async fn one_page() {
         })
         .await
         .unwrap();
-    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.items[0].status, SignatureStatus::Signed);
+    assert!(matches!(page.items[0].error, Some(None)));
+    assert_eq!(page.items[1].status, SignatureStatus::Failed);
+    let error = page.items[1].error.clone().flatten().unwrap();
+    assert_eq!(error.r#type, "certificate-expired");
     assert!(page.has_next_page());
     assert_eq!(page.next_cursor.as_deref(), Some("n"));
     assert_eq!(page.items[0].environment, Environment::Prod);

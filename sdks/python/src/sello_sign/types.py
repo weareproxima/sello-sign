@@ -225,19 +225,40 @@ class SignatureEntry(TypedDict):
     organization_name: str | None
     """`null` si la organización se borró."""
     environment: Environment
+    status: SignatureStatus
+    error: SignatureError | None
+    """Por qué no se firmó; `null` si se firmó."""
     document_id: str
+    """En un intento que falló, vacío si el documento no lo trae, no se pudo leer o pasa de
+    1 MB.
+    """
     document_type: str
+    """Vacío si no se sabe."""
     api_key_id: str | None
     user_id: str | None
     """Quien firmó desde el panel."""
     signed_by_workspace_id: str
+    """El espacio que firmó, o que lo intentó."""
     duration_ms: int
+    """Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo antes."""
     created_at: str
 
 
 class SignatureEntryPage(TypedDict):
     items: list[SignatureEntry]
     next_cursor: str | None
+
+
+class SignatureError(TypedDict):
+    type: str
+    """El `type` del problema que respondió el API (`certificate-expired`,
+    `invalid-document`…), uno de los de `Problem`.
+    """
+    detail: str
+    """Su `detail`, tal como se respondió."""
+
+
+SignatureStatus = Literal["signed", "failed"]
 
 
 class Signed(TypedDict):

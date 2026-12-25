@@ -73,6 +73,18 @@ func (country) Sign(m signing.Material, body []byte, contentType string, o signi
 	return signing.Signed{Signature: xmldsig.Serialize(doc), ContentType: "application/xml", Document: meta}, nil
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	doc, err := xmldsig.Parse(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(doc.Root())
+}
+
 // Verify checks the first Signature of the document as XMLDSig prescribes.
 func (country) Verify(m signing.Material, signature []byte) (signing.Verification, error) {
 	doc, err := xmldsig.Parse(signature)

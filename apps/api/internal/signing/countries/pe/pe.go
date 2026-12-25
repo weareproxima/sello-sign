@@ -172,6 +172,18 @@ func extensionSignatures(root *etree.Element) []*etree.Element {
 	return out
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	if contentType != "application/xml" {
+		return signing.Document{}
+	}
+	doc, err := xmldsig.Parse(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(doc.Root())
+}
+
 // Verify checks the last signature inside an ext:ExtensionContent, as
 // sign-old did: whitespace-only text dropped first, the SignatureValue
 // (RSA-SHA256, -SHA512 or -SHA1) over SignedInfo, then the Reference, which

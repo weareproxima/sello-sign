@@ -263,7 +263,8 @@ Hechos, en Go, Costa Rica (XAdES-EPES, canonicalización exclusiva), Guatemala
 (XAdES-EPES con la política v2 de la DIAN, tres referencias, inclusiva):
 `apps/api/internal/signing/countries/{cr,gt,ec,co}`, sobre
 `apps/api/internal/signing/xades` y `c14n`. Cada uno implementa
-`signing.Country` (`ParseCertificate`, `Sign` y `Verify`).
+`signing.Country` (`ParseCertificate`, `Sign`, `Verify` y, desde la migración
+`0007`, `Identify`).
 
 - **Byte a byte:** los 22 casos de `tools/vectors` (`countries/{cr,gt,ec,co}.ts`:
   los ejemplos de cada spec, el fragmento `EDGE`, la raíz con `xmlns:ds`, sin
@@ -953,12 +954,48 @@ con las del contrato).
     su caché hasta 5, pero ya no hay espacio, organización ni certificado
     con que firmar. Lo que otros espacios firmaron con sus organizaciones se queda
     en su registro (con `organization_name` `null`) y en su uso.
-- **La retención del registro:** cada entrada de `signing_log` se guarda los
-  días de `retention_days` del espacio que firmó (en la nube, los del plan:
-  7, 30, 90, 180 y 365 días de Free a Business, sin plazo en Enterprise; en
-  una instalación propia, sin plazo salvo los que se configuren), también la
-  que firmó con una organización de otro espacio: es su registro, y ahí se
-  contó. Una tarea la borra cada hora, en lotes de 5000 y bajo un _advisory
+- **Los intentos que fallan** (desde el 2026-12-24, migración `0007`):
+  `signing_log` guarda también lo que no se firmó, con el tipo y el texto del
+  problema que respondió el API (`error_type`, `NULL` si se firmó, y
+  `error_detail`). Hasta entonces una firma que fallaba no dejaba rastro, y en
+  sign-old sí.
+  - **Dónde:** toda firma pasa por `signAndRecord`, que registra lo que salga
+    mal desde que se sabe la organización: el documento que no se pudo leer,
+    los límites, el certificado, el firmador y los errores propios
+    (`internal`, sin decir qué pasó por dentro; también un _panic_ del
+    firmador). No quien se desconecta mientras envía el documento o antes de
+    la respuesta, si eso fue lo único que falló. Registrar nunca cambia la
+    respuesta: si el limitador no contesta en medio segundo se registra sin
+    él, y si la base no contesta en 2, queda en el log del servidor.
+  - **Qué documento era:** `signing.Country.Identify` lee su id y su tipo sin
+    firmarlo, como los responde `Sign`, sin inventar el id que falte. Lo que
+    dice el documento se guarda hasta 200 caracteres y sin los que Postgres no
+    acepta (`store.documentField`); también en las firmas, donde un `\u0000`
+    en el id hacía que la firma saliera sin registrarse ni contarse. Un
+    documento de más de 1 MB no se lee otra vez: queda sin id.
+  - **El tope:** 60 por minuto de un espacio con cada organización
+    (`maxFailuresPerMinute`), contado como el límite por minuto. Lo que falla
+    no gasta la cuota y parte de ello ni siquiera llega al límite por minuto,
+    así que sin tope una integración atascada llenaría la base.
+  - **Las delegaciones:** el dueño de la organización ve lo que otro espacio
+    no pudo firmar con ella, menos lo que detuvo el plan de ese espacio
+    (`signaturesOf`), que no es asunto suyo.
+  - **En el panel:** el filtro «Resultado» y su columna en «Registro de
+    firmas», el motivo en el detalle y en «Actividad reciente» del resumen
+    (`src/lib/signature-status.ts`).
+- **Lo que un documento puede costar** (desde el 2026-12-24): un XML de más de
+  256 niveles o con más de 128 atributos en un elemento (`xmldsig.Parse`), y
+  un JSON de El Salvador de más de 256 niveles, no son documentos válidos
+  (`422 invalid-document`); los de verdad no pasan de 13 niveles. Hasta
+  entonces, unos megas de `[` tumbaban el proceso entero (la pila de Go
+  desbordada no se recupera), y leer un XML de 1 MB hecho para eso ocupaba un
+  núcleo durante minutos.
+- **La retención del registro:** cada entrada de `signing_log`, firmada o no,
+  se guarda los días de `retention_days` del espacio que la hizo (en la nube,
+  los del plan: 7, 30, 90, 180 y 365 días de Free a Business, sin plazo en
+  Enterprise; en una instalación propia, sin plazo salvo los que se
+  configuren), también la que hizo con una organización de otro espacio: es su
+  registro, y ahí se contó. Una tarea la borra cada hora, en lotes de 5000 y bajo un _advisory
   lock_, por el id (UUIDv7, ordenado por tiempo), con el índice que ya existía.
   Lo contado en `usage_counters` se queda: se cobra.
 - **Los avisos** (desde el 2026-11-20, migraciones `0004` y `0006`;

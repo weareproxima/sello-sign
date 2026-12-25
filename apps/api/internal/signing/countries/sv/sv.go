@@ -79,6 +79,19 @@ func (country) Sign(m signing.Material, body []byte, contentType string, o signi
 	return signing.Signed{Signature: []byte(token), ContentType: "application/jose", Document: doc}, nil
 }
 
+// Identify implements signing.Country.
+func (country) Identify(body []byte, contentType string) signing.Document {
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	if contentType != "application/json" || !utf8.Valid(body) {
+		return signing.Document{}
+	}
+	v, err := parseJSON(string(body))
+	if err != nil {
+		return signing.Document{}
+	}
+	return metadata(v)
+}
+
 // Verify checks an RS512 JWS against the material's public key, as
 // jwt.verify with algorithms ['RS512'] did, without its checks of exp and
 // nbf, which a DTE does not carry.

@@ -89,6 +89,20 @@ func (country) Sign(m signing.Material, body []byte, ct string, o signing.Option
 	return signing.Signed{Signature: []byte(token), ContentType: "application/jose", Document: doc}, nil
 }
 
+// Identify implements signing.Country. Also one whose other fields Sign
+// refuses.
+func (country) Identify(body []byte, ct string) signing.Document {
+	if ct != contentType {
+		return signing.Document{}
+	}
+	p, err := payload(body)
+	if err != nil {
+		return signing.Document{}
+	}
+	md, _ := readMetadata(p)
+	return md.document()
+}
+
 // Verify checks a JWS against the organization's material: its header (the
 // provisional one, with a certificate of the same key in x5c) and its
 // signature with the material's public key. The certificate in x5c doesn't

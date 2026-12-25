@@ -232,12 +232,24 @@ export interface SignatureEntry {
 	/** `null` si la organización se borró. */
 	organization_name: string | null
 	environment: Environment
+	status: SignatureStatus
+	/** Por qué no se firmó; `null` si se firmó. */
+	error: SignatureError | null
+	/**
+	 * En un intento que falló, vacío si el documento no lo trae, no se pudo leer
+	 * o pasa de 1 MB.
+	 */
 	document_id: string
+	/** Vacío si no se sabe. */
 	document_type: string
 	api_key_id: string | null
 	/** Quien firmó desde el panel. */
 	user_id: string | null
+	/** El espacio que firmó, o que lo intentó. */
 	signed_by_workspace_id: string
+	/**
+	 * Lo que tardó en firmar o en fallar al intentarlo; `0` si se detuvo antes.
+	 */
 	duration_ms: number
 	created_at: string
 }
@@ -246,6 +258,18 @@ export interface SignatureEntryPage {
 	items: SignatureEntry[]
 	next_cursor: string | null
 }
+
+export interface SignatureError {
+	/**
+	 * El `type` del problema que respondió el API (`certificate-expired`,
+	 * `invalid-document`…), uno de los de `Problem`.
+	 */
+	type: string
+	/** Su `detail`, tal como se respondió. */
+	detail: string
+}
+
+export type SignatureStatus = 'signed' | 'failed'
 
 export interface Signed {
 	/** El JWS o el XML firmado. */
@@ -306,6 +330,8 @@ export interface Workspace {
 
 /** The query of `signatures.list`. */
 export interface SignaturesListParams {
+	/** Solo lo que se firmó o solo lo que falló; sin él, todo. */
+	status?: SignatureStatus
 	organization_id?: string
 	environment?: Environment
 	from?: string
