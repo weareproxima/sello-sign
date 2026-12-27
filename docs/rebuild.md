@@ -597,7 +597,10 @@ base-ui vienen del registro público de shadcn de Sello (`@sello`, en
   (`components/plan-limits.tsx`): las firmas por minuto (el techo del plan
   o el que se puso el espacio), las organizaciones propias, los miembros y
   los días del registro, con «Cambiar el plan» en la nube para quien
-  administra. En «General», «Firmas por minuto»
+  administra. Un plan de pago se nombra por sus firmas de producción al mes
+  («10,000 firmas»), y el de contrato, «Corporativo», como en el sitio y el
+  centro de cuenta de Sello (desde el 2026-12-27; en el código y en el API
+  siguen `pro_starter`… y `enterprise`). En «General», «Firmas por minuto»
   (`components/signing-rate.tsx`): quien administra (`owner`, `admin`,
   como pide el `PATCH`) pone un límite del espacio por debajo del techo o
   lo quita (`null`); el campo solo deja entrar dígitos, dice su error al
@@ -992,8 +995,8 @@ con las del contrato).
   núcleo durante minutos.
 - **La retención del registro:** cada entrada de `signing_log`, firmada o no,
   se guarda los días de `retention_days` del espacio que la hizo (en la nube,
-  los del plan: 7, 30, 90, 180 y 365 días de Free a Business, sin plazo en
-  Enterprise; en una instalación propia, sin plazo salvo los que se
+  los del plan: 7, 30, 90, 180 y 365 días de Gratis al de 750,000 firmas, sin
+  plazo en Corporativo; en una instalación propia, sin plazo salvo los que se
   configuren), también la que hizo con una organización de otro espacio: es su
   registro, y ahí se contó. Una tarea la borra cada hora, en lotes de 5000 y bajo un _advisory
   lock_, por el id (UUIDv7, ordenado por tiempo), con el índice que ya existía.
@@ -1021,7 +1024,7 @@ con las del contrato).
     el margen de prueba de un plan de pago); y al llegar al tope, «Alcanzó el
     límite de…». Solo el más alto alcanzado (`notices.UsageThreshold`), una
     vez por espacio, ambiente, mes, umbral y límite: un plan que cambia en el
-    mes se mide de nuevo. Un espacio sin cuota ni tope (Enterprise, una
+    mes se mide de nuevo. Un espacio sin cuota ni tope (Corporativo, una
     instalación sin límites) no recibe ninguno, y uno con los límites de la
     consola, sí, sin hablar de un plan. Con un enlace al resumen del espacio
     (`<PANEL_URL>/w/{w}`).

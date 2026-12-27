@@ -12,7 +12,8 @@
  * opens the space reads it.
  */
 
-/** Sign's Pro plans, as Sello's site and billing name them. */
+/** The identifiers of Sign's paid plans, as Sello's site and billing write
+ * them. People read their volume, «10,000 firmas» (`planLabel`). */
 export const PRO_BUCKETS = [
 	'pro_starter',
 	'pro_growth',

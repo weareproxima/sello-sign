@@ -8,6 +8,8 @@ import {
 	monthlyCap,
 	monthlyQuota,
 	ownRateProblem,
+	planLabel,
+	planPhrase,
 	rateError,
 	rateInput,
 } from './limits'
@@ -28,6 +30,30 @@ const problem = (p: Partial<Problem>): Problem => ({
 	title: '',
 	status: 429,
 	...p,
+})
+
+describe('the plan', () => {
+	it('goes by the production signatures it includes, not by its identifier', () => {
+		expect(
+			['pro_starter', 'pro_growth', 'pro_scale', 'pro_business'].map(planLabel)
+		).toEqual([
+			'10,000 firmas',
+			'60,000 firmas',
+			'250,000 firmas',
+			'750,000 firmas',
+		])
+		expect(planLabel('free')).toBe('Gratis')
+		expect(planLabel('enterprise')).toBe('Corporativo')
+		expect(planLabel('new_one')).toBe('new_one')
+		expect(planLabel(null)).toBeNull()
+	})
+
+	it('says a volume is a plan inside a sentence', () => {
+		expect(planPhrase('pro_starter')).toBe('plan de 10,000 firmas')
+		expect(planPhrase('free')).toBe('plan Gratis')
+		expect(planPhrase('enterprise')).toBe('plan Corporativo')
+		expect(planPhrase(null)).toBeNull()
+	})
 })
 
 describe('the monthly limits', () => {

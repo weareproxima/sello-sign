@@ -126,8 +126,8 @@ propia) no hay ninguno salvo los que se configuren: los de la consola
     `test_hard_cap` o, sin ellos, hasta la cuota (`prod_signatures`,
     `test_signatures`). En un plan de pago, las de producción siguen hasta el
     doble de la cuota y billing cobra el excedente con el uso que Sign le
-    reporta; las de prueba, hasta un 10 % más, sin cobrarse. Free se detiene
-    en la cuota, y Enterprise no tiene. Pasarlo es `429 monthly-limit-reached`,
+    reporta; las de prueba, hasta un 10 % más, sin cobrarse. Gratis se detiene
+    en la cuota, y Corporativo no tiene. Pasarlo es `429 monthly-limit-reached`,
     con `environment`, `limit`, `resets_at` (el primer día del mes siguiente)
     y `Retry-After`. Las firmas que están en curso a la vez pueden pasarlo por
     unas pocas; billing nunca cobra más allá del tope.

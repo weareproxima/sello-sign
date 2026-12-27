@@ -11,7 +11,7 @@ import { usePlanPage } from '#/components/limit-alert'
 import type { Limits } from '#/lib/api'
 import { buttonVariants } from '#/lib/button-variants'
 import { formatNumber } from '#/lib/format'
-import { effectiveRate, planLabel } from '#/lib/limits'
+import { effectiveRate, planPhrase } from '#/lib/limits'
 import { TEXT_LINK } from '#/lib/recipes'
 import { cn } from '#/lib/utils'
 
@@ -41,7 +41,7 @@ export function PlanLimits({
 	const planPage = usePlanPage()
 	const ceiling = limits.requests_per_minute
 	const rate = effectiveRate(ceiling, ownRate)
-	const name = planLabel(plan)
+	const phrase = planPhrase(plan)
 	// Self-hosted, the limits are the installation's, not a plan's.
 	const whose = plan ? 'el plan' : 'la instalación'
 	const none =
@@ -57,8 +57,8 @@ export function PlanLimits({
 				<CardDescription>
 					{none
 						? 'Esta instalación no le pone límites al espacio.'
-						: name
-							? `Lo que permite el plan ${name} del espacio, además de las firmas del mes. Sello Sign rechaza la firma que pase un límite.`
+						: phrase
+							? `Lo que el ${phrase} le permite al espacio, además de las firmas del mes. Sello Sign rechaza la firma que pase un límite.`
 							: 'Los que esta instalación le pone al espacio, además de las firmas del mes. Sello Sign rechaza la firma que pase un límite.'}
 				</CardDescription>
 			</CardHeader>

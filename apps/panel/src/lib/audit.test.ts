@@ -81,7 +81,7 @@ describe('describeEvent', () => {
 			details: {
 				changes: {
 					plan: { from: 'pro_starter', to: 'pro_growth' },
-					prod_signatures: { from: 1000, to: 5000 },
+					prod_signatures: { from: 10_000, to: 60_000 },
 					test_signatures: { from: 100, to: null },
 				},
 			},
@@ -90,8 +90,8 @@ describe('describeEvent', () => {
 		expect(
 			changeLines(e).map((l) => `${l.label}: ${l.from} → ${l.to}`)
 		).toEqual([
-			'Plan: Pro Esencial → Pro Profesional',
-			'Firmas de producción al mes: 1,000 → 5,000',
+			'Plan: 10,000 firmas → 60,000 firmas',
+			'Firmas de producción al mes: 10,000 → 60,000',
 			'Firmas de prueba al mes: 100 → Sin límite',
 		])
 		expect(actorOf(e)).toEqual({

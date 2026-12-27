@@ -21,21 +21,38 @@ export const MAX_REQUESTS_PER_MINUTE = 1_000_000
 const LOCALE = 'es-419'
 const number = (n: number) => n.toLocaleString(LOCALE)
 
-/** The cloud's plans, as Sello's site names them (`../sello/apps/marketing`,
- * Sign's pricing). */
-const PLAN_LABELS: Record<string, string> = {
-	free: 'Gratis',
-	pro_starter: 'Pro Esencial',
-	pro_growth: 'Pro Profesional',
-	pro_scale: 'Pro Escala',
-	pro_business: 'Pro Business',
-	enterprise: 'Enterprise',
+/** The paid plans' volumes: the production signatures a month each one
+ * includes (`signCatalog` of billing, in `../sello`). */
+const PLAN_VOLUMES: Record<string, number> = {
+	pro_starter: 10_000,
+	pro_growth: 60_000,
+	pro_scale: 250_000,
+	pro_business: 750_000,
 }
 
-/** A plan's name; `null` without a plan (self-hosted). */
+/** The cloud's plans, as Sello's site and its account center name them: the
+ * paid ones go by their volume, whatever their identifiers say («Pro» is only
+ * Sello Chat's). */
+const PLAN_LABELS: Record<string, string> = {
+	free: 'Gratis',
+	enterprise: 'Corporativo',
+}
+
+/** A plan's name, next to a label that says it's a plan: «10,000 firmas»;
+ * `null` without a plan (self-hosted). */
 export function planLabel(plan: string | null): string | null {
 	if (!plan) return null
+	const volume = PLAN_VOLUMES[plan]
+	if (volume !== undefined) return `${number(volume)} firmas`
 	return PLAN_LABELS[plan] ?? plan
+}
+
+/** The plan inside a sentence: «plan de 10,000 firmas», because a volume
+ * alone reads as what the space signed, or «plan Gratis». */
+export function planPhrase(plan: string | null): string | null {
+	const label = planLabel(plan)
+	if (!plan || label === null) return null
+	return plan in PLAN_VOLUMES ? `plan de ${label}` : `plan ${label}`
 }
 
 /** The environment inside a sentence: «firmas de producción». */
