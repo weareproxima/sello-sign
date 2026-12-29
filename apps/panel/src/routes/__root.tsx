@@ -21,7 +21,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 				{ name: 'robots', content: 'noindex' },
 				{ title: 'Sello Sign' },
 			],
-			links: [{ rel: 'stylesheet', href: appCss }],
+			links: [
+				{ rel: 'stylesheet', href: appCss },
+				// Sello Sign's mark, in `public/` (README.md).
+				{ rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+				{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+				{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+			],
 		}),
 		shellComponent: RootDocument,
 		notFoundComponent: NotFound,

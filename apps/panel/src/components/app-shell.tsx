@@ -418,7 +418,7 @@ export function AppShell({
 					>
 						<MenuIcon />
 					</Button>
-					<Logo className="h-5" />
+					<Logo className="h-6" />
 				</header>
 				<main
 					className={cn(

@@ -145,7 +145,7 @@ function Account() {
 		<div className="flex min-h-svh flex-col items-center bg-subtle px-4 py-8 sm:py-12">
 			<div className="w-full max-w-3xl space-y-8">
 				<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-					<Logo className="h-5 sm:h-6" />
+					<Logo className="h-6 sm:h-7" />
 					<div className="flex items-center gap-1">
 						<Button
 							variant="ghost"

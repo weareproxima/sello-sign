@@ -95,6 +95,11 @@ atrás, en [`docs/deploy.md`](../../docs/deploy.md).
   shadcn (`@sello` en `components.json`) y no se editan aquí: se reinstalan
   con `bunx shadcn@latest add @sello/<nombre> --overwrite` (ver «Reglas» en
   `AGENTS.md`).
+- `src/components/logo.tsx` y `public/`: la marca de Sello Sign, una firma de un
+  trazo sobre su papel rosado. No se dibuja aquí: el logo copia el dibujo de
+  `../sello/packages/ui/src/lib/marca.ts`, y el favicon y el icono de iOS los
+  hace `node apps/marketing/scripts/icons.mjs --sign`, desde `../sello`. Las
+  pruebas de `packages/ui` de `../sello` comparan las dos copias.
 - `src/components/page-shortcuts.tsx`, en la raíz, y
   `src/components/shell-shortcuts.tsx`, en `AppShell`: el teclado que el panel
   comparte con el chat, la web y el centro de cuenta de Sello. En cualquier

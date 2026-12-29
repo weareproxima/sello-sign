@@ -47,7 +47,7 @@ function InvitationPage() {
 	return (
 		<div className="flex min-h-svh flex-col bg-subtle">
 			<main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-8 sm:p-6 md:p-10">
-				<Logo className="h-8" />
+				<Logo className="h-9" />
 				<div className="w-full max-w-sm">
 					{!token ? (
 						<Message
